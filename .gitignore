@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!**/.env.example
 secrets/
 
 # Python
@@ -23,18 +24,19 @@ build/
 .coverage
 htmlcov/
 
-# Node (if added later)
+# Node
 node_modules/
 *.tsbuildinfo
 .next/
+next-env.d.ts
 
 # Logs / OS
 *.log
 .DS_Store
 
-# Local training artifacts (keep dirs if tracked empty)
+# Local training artifacts / runtime data
 dataset/**
-!dataset/.gitkeep
+data/
 loras/
 output/
 logs/
@@ -43,3 +45,4 @@ logs/
 *.pt
 *.pth
 *.bin
+
