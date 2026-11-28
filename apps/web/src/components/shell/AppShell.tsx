@@ -8,6 +8,7 @@ import styles from './AppShell.module.css'
 const NAV = [
   { href: '/', label: 'Library' },
   { href: '/get', label: 'Get models' },
+  { href: '/datasets', label: 'Datasets' },
   { href: '/jobs', label: 'Jobs' },
   { href: '/train', label: 'Train' },
   { href: '/outputs', label: 'Outputs' },

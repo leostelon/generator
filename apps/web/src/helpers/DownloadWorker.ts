@@ -141,7 +141,7 @@ class DownloadWorker {
       updatedAt: now,
       abort: new AbortController(),
       resolved: {
-        kind: 'upload',
+        kind: 'local_upload',
         downloadUrl: `upload://${destName}`,
         filename: destName,
         displayName: destName.replace(/\.(safetensors|ckpt|pt|pth|bin)$/i, ''),
@@ -387,7 +387,7 @@ function downloadHeaders(resolved: ResolvedSource): HeadersInit {
       }
       break
     case 'url':
-    case 'upload':
+    case 'local_upload':
       break
   }
   return headers

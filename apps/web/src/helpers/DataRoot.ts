@@ -14,6 +14,7 @@ export type DataPaths = {
   datasets: string
   output: string
   modelsMetaFile: string
+  datasetsMetaFile: string
 }
 
 export function getDataPaths(): DataPaths {
@@ -29,6 +30,7 @@ export function getDataPaths(): DataPaths {
     datasets: join(root, 'datasets'),
     output: join(root, 'output'),
     modelsMetaFile: join(meta, 'models.json'),
+    datasetsMetaFile: join(meta, 'datasets.json'),
   }
 }
 
