@@ -2,7 +2,7 @@ import 'server-only'
 
 import { createHash, randomUUID } from 'node:crypto'
 import { readdir, rename, rm, stat } from 'node:fs/promises'
-import { basename, join, relative, resolve } from 'node:path'
+import { basename, relative, resolve } from 'node:path'
 import { MODEL_FILE_EXTENSIONS } from '@generator/shared/constants'
 import type {
   List,
@@ -20,6 +20,7 @@ import {
 import {
   ensureDataLayout,
   getDataPaths,
+  joinUnder,
   kindDirectory,
   type DataPaths,
 } from '@/helpers/DataRoot'
@@ -65,7 +66,7 @@ export async function updateModel(
 
   if (body.kind && body.kind !== model.kind) {
     const destDir = kindDirectory(body.kind, paths)
-    const destPath = join(destDir, basename(model.path))
+    const destPath = joinUnder(destDir, basename(model.path))
     await assertInsideModels(destPath, paths)
     await rename(model.path, destPath)
     nextMeta = {
@@ -78,8 +79,11 @@ export async function updateModel(
 
   if (body.renameTo) {
     assertSafeFilename(body.renameTo)
-    const currentPath = resolve(paths.root, nextMeta.relativePath)
-    const destPath = join(dirnameOf(currentPath), body.renameTo)
+    const currentPath = resolve(
+      /* turbopackIgnore: true */ paths.root,
+      nextMeta.relativePath,
+    )
+    const destPath = joinUnder(dirnameOf(currentPath), body.renameTo)
     await assertInsideModels(destPath, paths)
     if (destPath !== currentPath) {
       await rename(currentPath, destPath)
@@ -189,7 +193,7 @@ async function scanKind(
     if (!isWeight) {
       continue
     }
-    const absolutePath = join(dir, entry)
+    const absolutePath = joinUnder(dir, entry)
     const fileStat = await stat(absolutePath)
     if (!fileStat.isFile()) {
       continue

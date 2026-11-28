@@ -2,7 +2,6 @@ import 'server-only'
 
 import { createWriteStream } from 'node:fs'
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { randomUUID } from 'node:crypto'
@@ -19,6 +18,7 @@ import { assertEnoughDiskSpace } from '@/helpers/DiskSpace'
 import {
   ensureDataLayout,
   getDataPaths,
+  joinUnder,
   kindDirectory,
 } from '@/helpers/DataRoot'
 import { registerInstalledFile } from '@/helpers/Models'
@@ -215,7 +215,7 @@ class DownloadWorker {
     this.emit(job)
 
     const paths = getDataPaths()
-    const partialPath = join(paths.cache, `${job.id}.partial`)
+    const partialPath = joinUnder(paths.cache, `${job.id}.partial`)
     await mkdir(paths.cache, { recursive: true })
 
     try {
@@ -260,7 +260,7 @@ class DownloadWorker {
       }
 
       const destDir = kindDirectory(job.kind, paths)
-      const destPath = join(destDir, resolved.filename)
+      const destPath = joinUnder(destDir, resolved.filename)
       await rename(partialPath, destPath)
 
       const model = await registerInstalledFile({
@@ -296,7 +296,7 @@ class DownloadWorker {
     this.emit(job)
 
     const paths = getDataPaths()
-    const partialPath = join(paths.cache, `${job.id}.partial`)
+    const partialPath = joinUnder(paths.cache, `${job.id}.partial`)
 
     try {
       const buffer = Buffer.from(await file.arrayBuffer())
@@ -305,7 +305,7 @@ class DownloadWorker {
       job.speedBytesPerSec = null
 
       const destDir = kindDirectory(job.kind, paths)
-      const destPath = join(destDir, job.destName)
+      const destPath = joinUnder(destDir, job.destName)
       await rename(partialPath, destPath)
 
       const model = await registerInstalledFile({
@@ -334,7 +334,7 @@ class DownloadWorker {
 
   private async cleanupPartial(jobId: string): Promise<void> {
     const paths = getDataPaths()
-    const partialPath = join(paths.cache, `${jobId}.partial`)
+    const partialPath = joinUnder(paths.cache, `${jobId}.partial`)
     try {
       await rm(partialPath, { force: true })
     } catch {

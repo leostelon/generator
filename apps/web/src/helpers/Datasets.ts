@@ -11,7 +11,7 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises'
-import { basename, extname, join, relative, resolve } from 'node:path'
+import { basename, extname, relative, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import type {
   Dataset,
@@ -21,7 +21,11 @@ import type {
 } from '@generator/shared/schema'
 import { z } from 'zod'
 import { assertEnoughDiskSpace } from '@/helpers/DiskSpace'
-import { ensureDataLayout, getDataPaths } from '@/helpers/DataRoot'
+import {
+  ensureDataLayout,
+  getDataPaths,
+  joinUnder,
+} from '@/helpers/DataRoot'
 
 const execFileAsync = promisify(execFile)
 
@@ -66,7 +70,7 @@ export async function listDatasets(): Promise<List<Dataset>> {
     if (!entry.isDirectory()) {
       continue
     }
-    const absolutePath = join(paths.datasets, entry.name)
+    const absolutePath = joinUnder(paths.datasets, entry.name)
     const relativePath = relative(paths.root, absolutePath)
     const existing = Object.values(store).find(
       (meta): boolean => meta.relativePath === relativePath,
@@ -84,7 +88,7 @@ export async function listDatasets(): Promise<List<Dataset>> {
       })
     }
     const meta = existing ?? (await getDatasetMeta(id))
-    data.push(await toDataset(absolutePath, meta!, parsed))
+    data.push(await toDataset(entry.name, meta!, parsed))
   }
 
   data.sort((a, b): number => a.name.localeCompare(b.name))
@@ -107,7 +111,7 @@ export async function uploadDataset(
   const paths = getDataPaths()
   const safeName = sanitizeName(input.name)
   const folderName = `${input.repeats}_${safeName}`
-  const destPath = join(paths.datasets, folderName)
+  const destPath = joinUnder(paths.datasets, folderName)
   await assertInsideDatasets(destPath)
   await assertEnoughDiskSpace(estimateUploadBytes(input))
 
@@ -120,14 +124,14 @@ export async function uploadDataset(
 
   try {
     if (input.zip) {
-      await unpackZip(input.zip, destPath)
+      await unpackZip(input.zip, folderName)
     }
 
     for (const file of input.files) {
-      await writeUploadFile(destPath, file)
+      await writeUploadFile(folderName, file)
     }
 
-    const summary = await summarizeFolder(destPath)
+    const summary = await summarizeFolder(folderName)
     if (summary.imageCount === 0) {
       throw new Error('Upload contained no images')
     }
@@ -143,7 +147,7 @@ export async function uploadDataset(
       relativePath,
     }
     await upsertMeta(meta)
-    return await toDataset(destPath, meta, {
+    return await toDataset(folderName, meta, {
       repeats: input.repeats,
       name: safeName,
     })
@@ -183,9 +187,12 @@ export async function updateDataset(
 
   const nextFolderName = `${nextMeta.repeats}_${nextMeta.name}`
   if (nextFolderName !== meta.folderName) {
-    const destPath = join(paths.datasets, nextFolderName)
+    const destPath = joinUnder(paths.datasets, nextFolderName)
     await assertInsideDatasets(destPath)
-    const current = resolve(paths.root, meta.relativePath)
+    const current = resolve(
+      /* turbopackIgnore: true */ paths.root,
+      meta.relativePath,
+    )
     await rename(current, destPath)
     nextMeta = {
       ...nextMeta,
@@ -211,16 +218,18 @@ export async function deleteDataset(id: string): Promise<void> {
   await deleteMeta(id)
 }
 
-async function unpackZip(zip: File, destPath: string): Promise<void> {
+async function unpackZip(zip: File, folderName: string): Promise<void> {
   const paths = getDataPaths()
-  const staging = join(paths.cache, `dataset-zip-${randomUUID()}`)
-  const zipPath = join(paths.cache, `dataset-zip-${randomUUID()}.zip`)
+  const stagingName = `dataset-zip-${randomUUID()}`
+  const zipName = `dataset-zip-${randomUUID()}.zip`
+  const staging = joinUnder(paths.cache, stagingName)
+  const zipPath = joinUnder(paths.cache, zipName)
   await mkdir(staging, { recursive: true })
   try {
     const buffer = Buffer.from(await zip.arrayBuffer())
     await writeFile(zipPath, buffer)
     await execFileAsync('unzip', ['-q', '-o', zipPath, '-d', staging])
-    await flattenImagesInto(staging, destPath)
+    await flattenImagesInto(stagingName, folderName)
   } finally {
     await rm(staging, { recursive: true, force: true })
     await rm(zipPath, { force: true })
@@ -228,9 +237,11 @@ async function unpackZip(zip: File, destPath: string): Promise<void> {
 }
 
 async function flattenImagesInto(
-  sourceRoot: string,
-  destPath: string,
+  stagingName: string,
+  folderName: string,
 ): Promise<void> {
+  const paths = getDataPaths()
+  const sourceRoot = joinUnder(paths.cache, stagingName)
   const stack = [sourceRoot]
   while (stack.length > 0) {
     const current = stack.pop()
@@ -239,7 +250,7 @@ async function flattenImagesInto(
     }
     const entries = await readdir(current, { withFileTypes: true })
     for (const entry of entries) {
-      const absolute = join(current, entry.name)
+      const absolute = joinUnder(current, entry.name)
       if (entry.isDirectory()) {
         if (entry.name === '__MACOSX') {
           continue
@@ -251,13 +262,17 @@ async function flattenImagesInto(
       if (!IMAGE_EXTENSIONS.has(ext) && ext !== '.txt') {
         continue
       }
-      const targetName = await uniqueName(destPath, basename(entry.name))
-      await rename(absolute, join(destPath, targetName))
+      const targetName = await uniqueName(folderName, basename(entry.name))
+      await rename(absolute, joinUnder(paths.datasets, folderName, targetName))
     }
   }
 }
 
-async function writeUploadFile(destPath: string, file: File): Promise<void> {
+async function writeUploadFile(
+  folderName: string,
+  file: File,
+): Promise<void> {
+  const paths = getDataPaths()
   const safe = basename(file.name)
   if (safe.includes('..') || safe.includes('/') || safe.includes('\\')) {
     throw new Error(`Unsafe filename: ${file.name}`)
@@ -266,18 +281,20 @@ async function writeUploadFile(destPath: string, file: File): Promise<void> {
   if (!IMAGE_EXTENSIONS.has(ext) && ext !== '.txt') {
     throw new Error(`Unsupported file type: ${safe}`)
   }
-  const targetName = await uniqueName(destPath, safe)
+  const targetName = await uniqueName(folderName, safe)
   const buffer = Buffer.from(await file.arrayBuffer())
-  await writeFile(join(destPath, targetName), buffer)
+  await writeFile(joinUnder(paths.datasets, folderName, targetName), buffer)
 }
 
-async function summarizeFolder(absolutePath: string): Promise<{
+async function summarizeFolder(folderName: string): Promise<{
   imageCount: number
   captionedImageCount: number
   size: number
   hasCaptions: boolean
   mtime: Date
 }> {
+  const paths = getDataPaths()
+  const absolutePath = joinUnder(paths.datasets, folderName)
   const entries = await readdir(absolutePath)
   const captions = new Set(
     entries
@@ -290,7 +307,7 @@ async function summarizeFolder(absolutePath: string): Promise<{
   let mtime = new Date(0)
 
   for (const entry of entries) {
-    const absolute = join(absolutePath, entry)
+    const absolute = joinUnder(absolutePath, entry)
     const fileStat = await stat(absolute)
     if (!fileStat.isFile()) {
       continue
@@ -319,11 +336,16 @@ async function summarizeFolder(absolutePath: string): Promise<{
 }
 
 async function toDataset(
-  absolutePath: string,
+  folderNameOrAbsolute: string,
   meta: DatasetMeta,
   parsed: { repeats: number; name: string },
 ): Promise<Dataset> {
-  const summary = await summarizeFolder(absolutePath)
+  const paths = getDataPaths()
+  const absolutePath = folderNameOrAbsolute.startsWith(paths.datasets)
+    ? folderNameOrAbsolute
+    : joinUnder(paths.datasets, folderNameOrAbsolute)
+  const folderName = basename(absolutePath)
+  const summary = await summarizeFolder(folderName)
   return {
     id: meta.id,
     name: meta.name || parsed.name,
@@ -418,14 +440,18 @@ function datasetIdForPath(relativePath: string): string {
   return createHash('sha256').update(relativePath).digest('hex').slice(0, 16)
 }
 
-async function uniqueName(destPath: string, filename: string): Promise<string> {
+async function uniqueName(
+  folderName: string,
+  filename: string,
+): Promise<string> {
+  const paths = getDataPaths()
   const ext = extname(filename)
   const stem = filename.slice(0, filename.length - ext.length)
   let candidate = filename
   let index = 1
   while (true) {
     try {
-      await stat(join(destPath, candidate))
+      await stat(joinUnder(paths.datasets, folderName, candidate))
       candidate = `${stem}_${index}${ext}`
       index += 1
     } catch {

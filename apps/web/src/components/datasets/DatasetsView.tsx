@@ -3,12 +3,19 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
 import { useRouter } from 'next/navigation'
 import { Button, ButtonLink } from '@/components/ui/Button'
+import { formatBytes } from '@/utils/FormatBytes'
+import {
+  uploadFormData,
+  type UploadProgress,
+} from '@/utils/UploadFormData'
 import styles from './DatasetsView.module.css'
 
 export function DatasetsView(): ReactElement {
   const router = useRouter()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState<UploadProgress | null>(null)
+  const [phase, setPhase] = useState<'idle' | 'uploading' | 'processing'>('idle')
 
   const [name, setName] = useState('')
   const [repeats, setRepeats] = useState('10')
@@ -20,6 +27,8 @@ export function DatasetsView(): ReactElement {
     event.preventDefault()
     setBusy(true)
     setError(null)
+    setProgress({ loaded: 0, total: 0, percent: 0 })
+    setPhase('uploading')
     try {
       const form = new FormData()
       form.set('name', name.trim())
@@ -35,9 +44,15 @@ export function DatasetsView(): ReactElement {
           form.append('files', file)
         }
       }
-      const response = await fetch('/api/datasets/upload', {
-        method: 'POST',
-        body: form,
+      const response = await uploadFormData({
+        url: '/api/datasets/upload',
+        form,
+        onProgress: (next): void => {
+          setProgress(next)
+          if (next.percent >= 100) {
+            setPhase('processing')
+          }
+        },
       })
       if (!response.ok) {
         const payload: unknown = await response.json().catch((): null => null)
@@ -54,6 +69,8 @@ export function DatasetsView(): ReactElement {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Upload failed')
       setBusy(false)
+      setPhase('idle')
+      setProgress(null)
     }
   }
 
@@ -94,6 +111,7 @@ export function DatasetsView(): ReactElement {
               }}
               placeholder='ocrena'
               required
+              disabled={busy}
             />
           </label>
           <label>
@@ -107,6 +125,7 @@ export function DatasetsView(): ReactElement {
                 setRepeats(event.target.value)
               }}
               required
+              disabled={busy}
             />
           </label>
           <label>
@@ -117,6 +136,7 @@ export function DatasetsView(): ReactElement {
               onChange={(event): void => {
                 setZip(event.target.files?.[0] ?? null)
               }}
+              disabled={busy}
             />
           </label>
           <label>
@@ -128,6 +148,7 @@ export function DatasetsView(): ReactElement {
               onChange={(event): void => {
                 setFiles(event.target.files)
               }}
+              disabled={busy}
             />
           </label>
           <label>
@@ -138,8 +159,45 @@ export function DatasetsView(): ReactElement {
               onChange={(event): void => {
                 setNotes(event.target.value)
               }}
+              disabled={busy}
             />
           </label>
+
+          {busy && progress && (
+            <div className={styles.progressBlock}>
+              <div className={styles.progressMeta}>
+                <span>
+                  {phase === 'processing'
+                    ? 'Processing on server…'
+                    : `Uploading ${progress.percent}%`}
+                </span>
+                {progress.total > 0 && (
+                  <span className='mono'>
+                    {formatBytes(progress.loaded)} / {formatBytes(progress.total)}
+                  </span>
+                )}
+              </div>
+              <div
+                className={styles.progress}
+                role='progressbar'
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={
+                  phase === 'processing' ? 100 : progress.percent
+                }
+              >
+                <span
+                  style={{
+                    width: `${phase === 'processing' ? 100 : progress.percent}%`,
+                  }}
+                  data-indeterminate={
+                    phase === 'processing' ? true : undefined
+                  }
+                />
+              </div>
+            </div>
+          )}
+
           <Button type='submit' busy={busy}>
             Upload dataset
           </Button>

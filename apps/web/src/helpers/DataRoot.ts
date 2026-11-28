@@ -17,20 +17,28 @@ export type DataPaths = {
   datasetsMetaFile: string
 }
 
+/**
+ * Join under a runtime data directory. Marks the root for Turbopack so
+ * dynamic filesystem access does not trace the whole project.
+ */
+export function joinUnder(root: string, ...parts: string[]): string {
+  return join(/* turbopackIgnore: true */ root, ...parts)
+}
+
 export function getDataPaths(): DataPaths {
   const root = DATA_ROOT
-  const models = join(root, 'models')
-  const meta = join(root, 'meta')
+  const models = joinUnder(root, 'models')
+  const meta = joinUnder(root, 'meta')
   return {
     root,
-    checkpoints: join(models, 'checkpoints'),
-    loras: join(models, 'loras'),
-    cache: join(root, 'cache'),
+    checkpoints: joinUnder(models, 'checkpoints'),
+    loras: joinUnder(models, 'loras'),
+    cache: joinUnder(root, 'cache'),
     meta,
-    datasets: join(root, 'datasets'),
-    output: join(root, 'output'),
-    modelsMetaFile: join(meta, 'models.json'),
-    datasetsMetaFile: join(meta, 'datasets.json'),
+    datasets: joinUnder(root, 'datasets'),
+    output: joinUnder(root, 'output'),
+    modelsMetaFile: joinUnder(meta, 'models.json'),
+    datasetsMetaFile: joinUnder(meta, 'datasets.json'),
   }
 }
 
