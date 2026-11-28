@@ -12,6 +12,7 @@ import {
   DEFAULT_TRAIN_BATCH_SIZE,
   DEFAULT_TRAIN_EPOCHS,
   DEFAULT_TRAIN_RESOLUTION,
+  SDXL_RESOLUTION_THRESHOLD,
   TRAIN_LOG_TAIL_MAX,
 } from '@generator/shared/constants'
 import type {
@@ -20,10 +21,12 @@ import type {
   TrainLogEvent,
   TrainStatus,
 } from '@generator/shared/schema'
-import { KOHYA_DIR, KOHYA_VENV_BIN, kohyaProcessEnv } from '@/config/Env'
+import { KOHYA_ACCELERATE, KOHYA_DIR, kohyaProcessEnv } from '@/config/Env'
 import { getDataset } from '@/helpers/Datasets'
 import { ensureDataLayout, joinUnder } from '@/helpers/DataRoot'
 import { getModel } from '@/helpers/Models'
+
+type TrainBase = 'sdxl' | 'sd15'
 
 type JobListener = (event: TrainLogEvent) => void
 
@@ -99,17 +102,24 @@ class TrainWorker {
       throw new Error('Dataset has no images')
     }
 
-    const accelerateBin = join(KOHYA_VENV_BIN, 'accelerate')
-    const scriptPath = join(KOHYA_DIR, 'sdxl_train_network.py')
-    await assertReadable(accelerateBin, 'accelerate binary')
-    await assertReadable(scriptPath, 'sdxl_train_network.py')
-
     const trainBatchSize = body.trainBatchSize ?? DEFAULT_TRAIN_BATCH_SIZE
     const maxTrainEpochs = body.maxTrainEpochs ?? DEFAULT_TRAIN_EPOCHS
     const networkDim = body.networkDim ?? DEFAULT_NETWORK_DIM
     const networkAlpha = body.networkAlpha ?? DEFAULT_NETWORK_ALPHA
     const learningRate = body.learningRate ?? DEFAULT_LEARNING_RATE
     const resolution = body.resolution ?? DEFAULT_TRAIN_RESOLUTION
+    const base = inferTrainBase({
+      checkpointPath: model.path,
+      displayName: model.displayName,
+      resolution,
+    })
+    const scriptName =
+      base === 'sdxl' ? 'sdxl_train_network.py' : 'train_network.py'
+    const scriptPath = join(KOHYA_DIR, scriptName)
+    const accelerateBin = KOHYA_ACCELERATE
+
+    await assertReadable(accelerateBin, 'accelerate binary')
+    await assertReadable(scriptPath, scriptName)
 
     const id = randomUUID()
     const now = new Date().toISOString()
@@ -144,9 +154,12 @@ class TrainWorker {
       stageDir,
     }
     this.current = job
+    this.appendLog(job, `KOHYA_DIR=${KOHYA_DIR}`)
+    this.appendLog(job, `Base ${base} → ${scriptName}`)
     this.appendLog(job, `Staging dataset → ${stageLink}`)
     this.emitStatus(job)
 
+    const maxBucket = base === 'sdxl' ? 2048 : 1024
     const args = [
       'launch',
       '--num_cpu_threads_per_process=2',
@@ -173,7 +186,7 @@ class TrainWorker {
       '--shuffle_caption',
       '--enable_bucket',
       '--min_bucket_reso=256',
-      '--max_bucket_reso=2048',
+      `--max_bucket_reso=${maxBucket}`,
       '--xformers',
       '--no_half_vae',
     ]
@@ -391,9 +404,40 @@ async function assertReadable(path: string, label: string): Promise<void> {
     await access(path)
   } catch {
     throw new Error(
-      `${label} not found at ${path}. Set KOHYA_DIR to your kohya_ss install.`,
+      `${label} not found at ${path}. Set KOHYA_DIR to your kohya_ss install (current KOHYA_DIR=${KOHYA_DIR}).`,
     )
   }
+}
+
+/**
+ * Pick kohya script from checkpoint name/path, then resolution.
+ * SDXL → sdxl_train_network.py; SD1.5 → train_network.py.
+ */
+function inferTrainBase(input: {
+  checkpointPath: string
+  displayName: string
+  resolution: number
+}): TrainBase {
+  const haystack =
+    `${basename(input.checkpointPath)} ${input.displayName}`.toLowerCase()
+  if (
+    /sd[\s_-]?xl|sd_xl|xl[\s_-]?base|pony|illustrious|juggernaut[\s_-]?xl/.test(
+      haystack,
+    )
+  ) {
+    return 'sdxl'
+  }
+  if (
+    /sd[\s_-]?1\.?5|v1[\s_-]?5|stable[\s_-]?diffusion[\s_-]?v1|dreamshaper(?!.*xl)/.test(
+      haystack,
+    )
+  ) {
+    return 'sd15'
+  }
+  if (input.resolution < SDXL_RESOLUTION_THRESHOLD) {
+    return 'sd15'
+  }
+  return 'sdxl'
 }
 
 const globalForWorker = globalThis as typeof globalThis & {

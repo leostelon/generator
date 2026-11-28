@@ -221,11 +221,12 @@ export function TrainView(): ReactElement {
   return (
     <div className={styles.page}>
       <header>
-        <p className={styles.kicker}>Kohya SDXL LoRA</p>
+        <p className={styles.kicker}>Kohya LoRA</p>
         <h1>Train</h1>
         <p className={styles.lede}>
           Pick a checkpoint and dataset, set the knobs, then stream logs until a{' '}
-          <code className='mono'>.safetensors</code> lands in Outputs.
+          <code className='mono'>.safetensors</code> lands in Outputs. SDXL vs
+          SD1.5 script is chosen from the checkpoint name and resolution.
         </p>
         <div className={styles.headerActions}>
           <ButtonLink href='/outputs' variant='secondary' size='small'>

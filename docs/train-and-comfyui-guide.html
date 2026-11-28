@@ -361,16 +361,16 @@ set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 
-KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
-LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
+export KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
+export LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
 FORCE_PIP="${FORCE_PIP:-0}"
 DOWNLOAD_SDXL="${DOWNLOAD_SDXL:-0}"
-WEB_DIR="${WEB_DIR:-$HOME/generator}"
+export WEB_DIR="${WEB_DIR:-$HOME/generator}"
 WEB_REPO="${WEB_REPO:-https://github.com/leostelon/generator.git}"
-DATA_DIR="${DATA_DIR:-$HOME/data}"
-DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
+export DATA_DIR="${DATA_DIR:-$HOME/data}"
+export DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
 WEB_PORT="${WEB_PORT:-40001}"
-COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
+export COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
 
 need_cmd() { command -v "$1" &gt;/dev/null 2&gt;&amp;1; }
 
@@ -420,7 +420,7 @@ MISSING=()
 for p in sudo vim git python3 python3-venv python3-pip wget ca-certificates python3-tk libgl1 libglib2.0-0 curl; do
   if ! dpkg -s "$p" &gt;/dev/null 2&gt;&amp;1; then MISSING+=("$p"); fi
 done
-if ((${#MISSING[@]})); then
+if [[ ${#MISSING[@]} -gt 0 ]]; then
   "${APT[@]}" update
   "${APT[@]}" install -y "${MISSING[@]}"
 fi
@@ -444,10 +444,7 @@ if [[ ! -x "$KOHYA_DIR/venv/bin/python" ]] || [[ "$FORCE_PIP" == "1" ]]; then
   cd "$KOHYA_DIR"
   pip install -U pip
   if [[ -f requirements_linux.txt ]]; then
-    sed -i \
-      -e 's/^tensorboard==.*/tensorboard&gt;=2.16,&lt;2.17/' \
-      -e 's/^tensorflow==.*/tensorflow==2.16.2/' \
-      requirements_linux.txt
+    sed -i -e 's/^tensorboard==.*/tensorboard&gt;=2.16,&lt;2.17/' -e 's/^tensorflow==.*/tensorflow==2.16.2/' requirements_linux.txt
     pip install -r requirements_linux.txt
   else
     pip install -r requirements.txt
@@ -495,7 +492,7 @@ if [[ -f "$WEB_DIR/package.json" ]]; then
   echo "==&gt; npm install (monorepo root) + start web on :$WEB_PORT"
   cd "$WEB_DIR"
   npm install
-  export DATA_DIR DATA_ROOT COMFYUI_DIR PORT="$WEB_PORT" HOSTNAME=0.0.0.0
+  export DATA_DIR DATA_ROOT COMFYUI_DIR KOHYA_DIR PORT="$WEB_PORT" HOSTNAME=0.0.0.0
   if npm run build --workspace @generator/web; then
     STANDALONE="$WEB_DIR/apps/web/.next/standalone"
     mkdir -p "$STANDALONE/apps/web/.next" "$STANDALONE/apps/web/public"
@@ -504,12 +501,12 @@ if [[ -f "$WEB_DIR/package.json" ]]; then
       cp -a "$WEB_DIR/apps/web/public/." "$STANDALONE/apps/web/public/"
     fi
     cd "$STANDALONE"
-    nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" COMFYUI_DIR="$COMFYUI_DIR" \
+    nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" COMFYUI_DIR="$COMFYUI_DIR" KOHYA_DIR="$KOHYA_DIR" \
       node apps/web/server.js &gt;/tmp/generator-web.log 2&gt;&amp;1 &amp;
   else
     echo "WARN: build failed; starting next dev instead"
     cd "$WEB_DIR/apps/web"
-    nohup env DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" COMFYUI_DIR="$COMFYUI_DIR" \
+    nohup env DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" COMFYUI_DIR="$COMFYUI_DIR" KOHYA_DIR="$KOHYA_DIR" \
       npx next dev --hostname 0.0.0.0 --port "$WEB_PORT" &gt;/tmp/generator-web.log 2&gt;&amp;1 &amp;
   fi
   sleep 2
