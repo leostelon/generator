@@ -6,7 +6,7 @@ export const ModelSourceKindSchema = z.enum([
   'huggingface',
   'civitai',
   'url',
-  'upload',
+  'local_upload',
 ])
 
 export const DownloadJobStatusSchema = z.enum([

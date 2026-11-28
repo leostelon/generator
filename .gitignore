@@ -36,6 +36,7 @@ next-env.d.ts
 
 # Local architecture scratch (not product docs)
 docs/model-download-architecture.md
+docs/lora-train-ui-plan.md
 
 # Local training artifacts / runtime data
 dataset/**
