@@ -34,6 +34,9 @@ next-env.d.ts
 *.log
 .DS_Store
 
+# Local architecture scratch (not product docs)
+docs/model-download-architecture.md
+
 # Local training artifacts / runtime data
 dataset/**
 data/
