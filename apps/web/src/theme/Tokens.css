@@ -1,0 +1,59 @@
+:root {
+  color-scheme: dark;
+
+  --steel-950: #121417;
+  --steel-900: #181b20;
+  --steel-800: #22262d;
+  --steel-700: #2c323b;
+  --steel-600: #3a424e;
+  --text-100: #e8eaed;
+  --text-300: #a7adb6;
+  --text-500: #7a828e;
+  --amber-400: #e8a838;
+  --amber-ink: #1a1205;
+  --danger: #ff6b6b;
+  --ok: #6bcf8e;
+  --line: rgb(232 234 237 / 10%);
+  --line-strong: rgb(232 234 237 / 18%);
+
+  --color-background: var(--steel-950);
+  --color-chrome: var(--steel-900);
+  --color-surface: var(--steel-800);
+  --color-surface-raised: var(--steel-700);
+  --color-text: var(--text-100);
+  --color-text-secondary: var(--text-300);
+  --color-text-muted: var(--text-500);
+  --color-border: var(--line);
+  --color-border-strong: var(--line-strong);
+  --color-accent: var(--amber-400);
+  --color-on-accent: var(--amber-ink);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+
+  --font-body: var(--font-plex-sans), 'IBM Plex Sans', sans-serif;
+  --font-mono: var(--font-plex-mono), 'IBM Plex Mono', ui-monospace, monospace;
+
+  --text-display: 2rem;
+  --text-title: 1.25rem;
+  --text-body: 0.95rem;
+  --text-small: 0.8125rem;
+  --leading-body: 1.5;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --control-height: 2.5rem;
+  --max-width: 1080px;
+
+  --duration-fast: 120ms;
+  --ease: ease;
+}

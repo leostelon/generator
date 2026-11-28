@@ -1,0 +1,30 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"],
+      "@generator/schema": ["../../packages/schema/Index.ts"],
+      "@generator/utils": ["../../packages/utils/src/Index.ts"],
+      "@generator/constants": ["../../packages/constants/src/Index.ts"]
+    },
+    "jsx": "react-jsx",
+    "types": ["node", "react", "react-dom", "next/image-types/global"],
+    "plugins": [
+      {
+        "name": "next"
+      }
+    ],
+    "incremental": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "next-env.d.ts",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "src/**/*.d.ts",
+    ".next/types/**/*.ts",
+    ".next/dev/types/**/*.ts",
+    "next.config.ts"
+  ],
+  "exclude": ["node_modules"]
+}
