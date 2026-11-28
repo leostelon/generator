@@ -4,6 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DATA_ROOT } from '@/config/Env'
 import type { ModelKind } from '@generator/shared/schema'
+import { syncComfyModelPaths } from '@/helpers/ComfyPaths'
 
 export type DataPaths = {
   root: string
@@ -52,6 +53,7 @@ export async function ensureDataLayout(): Promise<DataPaths> {
     mkdir(paths.datasets, { recursive: true }),
     mkdir(paths.output, { recursive: true }),
   ])
+  await syncComfyModelPaths()
   return paths
 }
 

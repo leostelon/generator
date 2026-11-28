@@ -370,8 +370,43 @@ WEB_REPO="${WEB_REPO:-https://github.com/leostelon/generator.git}"
 DATA_DIR="${DATA_DIR:-$HOME/data}"
 DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
 WEB_PORT="${WEB_PORT:-40001}"
+COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
 
 need_cmd() { command -v "$1" >/dev/null 2>&1; }
+
+link_comfy_models() {
+  local comfy="$1"
+  [[ -d "$comfy" ]] || return 0
+  mkdir -p "$DATA_ROOT/models/checkpoints" "$DATA_ROOT/models/loras" \
+    "$comfy/models"
+  link_or_replace() {
+    local target="$1" link="$2"
+    if [[ -L "$link" ]]; then
+      ln -sfn "$target" "$link"
+      return 0
+    fi
+    if [[ -d "$link" ]]; then
+      shopt -s nullglob dotglob
+      for item in "$link"/*; do
+        mv -n "$item" "$target/" 2>/dev/null || true
+      done
+      shopt -u nullglob dotglob
+      rm -rf "$link"
+    fi
+    ln -sfn "$target" "$link"
+  }
+  link_or_replace "$DATA_ROOT/models/checkpoints" "$comfy/models/checkpoints"
+  link_or_replace "$DATA_ROOT/models/loras" "$comfy/models/loras"
+  cat > "$comfy/extra_model_paths.yaml" <<EOF
+# BEGIN generator-managed
+generator:
+  base_path: ${DATA_ROOT}
+  checkpoints: models/checkpoints/
+  loras: models/loras/
+# END generator-managed
+EOF
+  echo "==> linked Comfy models -> $DATA_ROOT/models/{checkpoints,loras}"
+}
 
 echo "==> GPU check"
 if need_cmd nvidia-smi; then nvidia-smi; else echo "WARN: nvidia-smi not found"; fi
@@ -445,6 +480,7 @@ else
 fi
 
 mkdir -p "$DATA_DIR"/{models/checkpoints,models/loras,datasets,output,cache,meta}
+link_comfy_models "$COMFYUI_DIR"
 
 if [[ ! -d "$WEB_DIR/.git" ]]; then
   echo "==> clone generator -> $WEB_DIR"
@@ -457,7 +493,7 @@ if [[ -f "$WEB_DIR/package.json" ]]; then
   echo "==> npm install (monorepo root) + start web on :$WEB_PORT"
   cd "$WEB_DIR"
   npm install
-  export DATA_DIR DATA_ROOT PORT="$WEB_PORT" HOSTNAME=0.0.0.0
+  export DATA_DIR DATA_ROOT COMFYUI_DIR PORT="$WEB_PORT" HOSTNAME=0.0.0.0
   if npm run build --workspace @generator/web; then
     STANDALONE="$WEB_DIR/apps/web/.next/standalone"
     mkdir -p "$STANDALONE/apps/web/.next" "$STANDALONE/apps/web/public"
@@ -466,12 +502,13 @@ if [[ -f "$WEB_DIR/package.json" ]]; then
       cp -a "$WEB_DIR/apps/web/public/." "$STANDALONE/apps/web/public/"
     fi
     cd "$STANDALONE"
-    nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" \
+    nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" COMFYUI_DIR="$COMFYUI_DIR" \
       node apps/web/server.js >/tmp/generator-web.log 2>&1 &
   else
     echo "WARN: build failed; starting next dev instead"
     cd "$WEB_DIR/apps/web"
-    nohup npx next dev --hostname 0.0.0.0 --port "$WEB_PORT" >/tmp/generator-web.log 2>&1 &
+    nohup env DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" COMFYUI_DIR="$COMFYUI_DIR" \
+      npx next dev --hostname 0.0.0.0 --port "$WEB_PORT" >/tmp/generator-web.log 2>&1 &
   fi
   sleep 2
   if ! curl -sf "http://127.0.0.1:$WEB_PORT/" >/dev/null; then
@@ -488,6 +525,7 @@ echo "==> done"
 echo "    kohya:  source $KOHYA_DIR/venv/bin/activate"
 echo "    data:   $DATA_DIR"
 echo "    lora:   $LORA_DIR"
+echo "    comfy:  $COMFYUI_DIR"
 echo "    web:    :$WEB_PORT"</pre>
           </details>
         </div>
@@ -512,11 +550,12 @@ echo "    web:    :$WEB_PORT"</pre>
 WEB_DIR="${WEB_DIR:-$HOME/generator}"
 WEB_PORT="${WEB_PORT:-40001}"
 DATA_DIR="${DATA_DIR:-$HOME/data}"
+COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
 STANDALONE="$WEB_DIR/apps/web/.next/standalone"
 mkdir -p "$STANDALONE/apps/web/.next" "$STANDALONE/apps/web/public"
 cp -a "$WEB_DIR/apps/web/.next/static" "$STANDALONE/apps/web/.next/static"
 cd "$STANDALONE"
-nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_DIR" \
+nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_DIR" COMFYUI_DIR="$COMFYUI_DIR" \
   node apps/web/server.js >/tmp/generator-web.log 2>&1 &
 sleep 2
 curl -sf "http://127.0.0.1:$WEB_PORT/" &amp;&amp; echo OK || (echo FAIL; tail -n 40 /tmp/generator-web.log)</pre>
@@ -537,6 +576,12 @@ python3 -m venv venv
 source venv/bin/activate
 pip install -U pip
 pip install -r requirements.txt
+DATA_ROOT="${DATA_ROOT:-$HOME/data}"
+COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
+mkdir -p "$DATA_ROOT/models/checkpoints" "$DATA_ROOT/models/loras" "$COMFYUI_DIR/models"
+rm -rf "$COMFYUI_DIR/models/checkpoints" "$COMFYUI_DIR/models/loras"
+ln -sfn "$DATA_ROOT/models/checkpoints" "$COMFYUI_DIR/models/checkpoints"
+ln -sfn "$DATA_ROOT/models/loras" "$COMFYUI_DIR/models/loras"
 python main.py --listen 0.0.0.0 --port 40000</pre>
           <button type="button" class="copy" data-copy="cmd-comfy">Copy</button>
         </div>
@@ -546,8 +591,11 @@ python main.py --listen 0.0.0.0 --port 40000</pre>
           <button type="button" class="copy" data-copy="cmd-tunnel">Copy</button>
         </div>
         <p class="note">
-          Point Comfy at checkpoints / LoRAs under <code>$HOME/data/models</code> or
-          <code>$HOME/lora_oc</code> (symlink into <code>ComfyUI/models/…</code> as needed).
+          Downloads go to <code>$DATA_ROOT/models/{checkpoints,loras}</code>.
+          <code>script.sh</code> / the web app symlink those into
+          <code>$COMFYUI_DIR/models/…</code> and write
+          <code>extra_model_paths.yaml</code>. Restart Comfy (or Refresh) after
+          the first link if a model was already downloaded.
         </p>
       </li>
     </ol>
