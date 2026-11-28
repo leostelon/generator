@@ -7,7 +7,6 @@ export const ModelSourceKindSchema = z.enum([
   'civitai',
   'url',
   'upload',
-  'catalog',
 ])
 
 export const DownloadJobStatusSchema = z.enum([
@@ -60,20 +59,7 @@ export const DownloadRequestSchema = z.object({
   filename: z.string().trim().min(1).nullish(),
   kind: ModelKindSchema,
   destName: z.string().trim().min(1).max(200).nullish(),
-  catalogId: z.string().trim().min(1).nullish(),
   replaceModelId: z.string().trim().min(1).nullish(),
-})
-
-export const CatalogPresetSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  description: z.string().min(1),
-  kind: ModelKindSchema,
-  source: ModelSourceKindSchema,
-  url: z.string().url(),
-  filename: z.string().min(1),
-  repoId: z.string().nullish(),
-  approximateBytes: z.number().int().positive().nullish(),
 })
 
 export const DownloadJobSchema = z.object({
@@ -98,5 +84,4 @@ export type Model = z.infer<typeof ModelSchema>
 export type ModelMeta = z.infer<typeof ModelMetaSchema>
 export type UpdateModelBody = z.infer<typeof UpdateModelBodySchema>
 export type DownloadRequest = z.infer<typeof DownloadRequestSchema>
-export type CatalogPreset = z.infer<typeof CatalogPresetSchema>
 export type DownloadJob = z.infer<typeof DownloadJobSchema>
