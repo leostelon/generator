@@ -15,12 +15,13 @@ import {
   DEFAULT_TRAIN_EPOCHS,
   DEFAULT_TRAIN_RESOLUTION,
 } from '@generator/shared/constants'
-import type {
-  Dataset,
-  Model,
-  TrainJob,
-  TrainLogEvent,
-  TrainStatus,
+import {
+  isCheckpointKind,
+  type Dataset,
+  type Model,
+  type TrainJob,
+  type TrainLogEvent,
+  type TrainStatus,
 } from '@generator/shared/schema'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import styles from './TrainView.module.css'
@@ -133,8 +134,8 @@ export function TrainView(): ReactElement {
     const datasetsPayload = (await datasetsRes.json()) as { data: Dataset[] }
     const trainPayload = (await trainRes.json()) as { job: TrainJob | null }
 
-    const nextCheckpoints = modelsPayload.data.filter(
-      (model): boolean => model.kind === 'checkpoint',
+    const nextCheckpoints = modelsPayload.data.filter((model): boolean =>
+      isCheckpointKind(model.kind),
     )
     setCheckpoints(nextCheckpoints)
     setDatasets(datasetsPayload.data)

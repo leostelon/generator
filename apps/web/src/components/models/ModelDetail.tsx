@@ -2,8 +2,13 @@
 
 import { useEffect, useState, type FormEvent, type ReactElement } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Model, ModelKind } from '@generator/shared/schema'
+import {
+  modelFolderForKind,
+  type Model,
+  type ModelKind,
+} from '@generator/shared/schema'
 import { Button, ButtonLink } from '@/components/ui/Button'
+import { ModelFolderSelect } from '@/components/models/ModelFolderSelect'
 import { formatBytes } from '@/utils/FormatBytes'
 import styles from './ModelDetail.module.css'
 
@@ -13,7 +18,7 @@ export function ModelDetail({ id }: { id: string }): ReactElement {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [displayName, setDisplayName] = useState('')
-  const [kind, setKind] = useState<ModelKind>('checkpoint')
+  const [kind, setKind] = useState<ModelKind>('checkpoints')
   const [notes, setNotes] = useState('')
   const [trigger, setTrigger] = useState('')
   const [replaceUrl, setReplaceUrl] = useState('')
@@ -27,7 +32,7 @@ export function ModelDetail({ id }: { id: string }): ReactElement {
     const payload = (await response.json()) as Model
     setModel(payload)
     setDisplayName(payload.displayName)
-    setKind(payload.kind)
+    setKind(modelFolderForKind(payload.kind))
     setNotes(payload.notes ?? '')
     setTrigger(payload.trigger ?? '')
     setError(null)
@@ -126,8 +131,8 @@ export function ModelDetail({ id }: { id: string }): ReactElement {
 
       <dl className={styles.facts}>
         <div>
-          <dt>Kind</dt>
-          <dd>{model.kind}</dd>
+          <dt>Folder</dt>
+          <dd>{modelFolderForKind(model.kind)}</dd>
         </div>
         <div>
           <dt>Size</dt>
@@ -160,16 +165,8 @@ export function ModelDetail({ id }: { id: string }): ReactElement {
           />
         </label>
         <label>
-          Kind
-          <select
-            value={kind}
-            onChange={(event): void => {
-              setKind(event.target.value as ModelKind)
-            }}
-          >
-            <option value='checkpoint'>checkpoint</option>
-            <option value='lora'>lora</option>
-          </select>
+          ComfyUI folder
+          <ModelFolderSelect value={kind} onChange={setKind} />
         </label>
         <label>
           Trigger words

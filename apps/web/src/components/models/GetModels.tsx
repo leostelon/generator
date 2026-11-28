@@ -4,12 +4,13 @@ import { useState, type FormEvent, type ReactElement } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ModelKind } from '@generator/shared/schema'
 import { Button } from '@/components/ui/Button'
+import { ModelFolderSelect } from '@/components/models/ModelFolderSelect'
 import styles from './GetModels.module.css'
 
 export function GetModels(): ReactElement {
   const router = useRouter()
   const [source, setSource] = useState('')
-  const [kind, setKind] = useState<ModelKind>('checkpoint')
+  const [kind, setKind] = useState<ModelKind>('checkpoints')
   const [destName, setDestName] = useState('')
   const [file, setFile] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -87,7 +88,7 @@ export function GetModels(): ReactElement {
         <h1>Get models</h1>
         <p className={styles.lede}>
           Paste a Hugging Face / Civitai / direct URL, or upload a local weight
-          file.
+          file. Choose the ComfyUI models folder the file should land in.
         </p>
       </header>
 
@@ -113,16 +114,8 @@ export function GetModels(): ReactElement {
             />
           </label>
           <label>
-            Kind
-            <select
-              value={kind}
-              onChange={(event): void => {
-                setKind(event.target.value as ModelKind)
-              }}
-            >
-              <option value='checkpoint'>checkpoint</option>
-              <option value='lora'>lora</option>
-            </select>
+            ComfyUI folder
+            <ModelFolderSelect value={kind} onChange={setKind} />
           </label>
           <label>
             Dest filename (optional)
@@ -159,16 +152,8 @@ export function GetModels(): ReactElement {
             />
           </label>
           <label>
-            Kind
-            <select
-              value={kind}
-              onChange={(event): void => {
-                setKind(event.target.value as ModelKind)
-              }}
-            >
-              <option value='checkpoint'>checkpoint</option>
-              <option value='lora'>lora</option>
-            </select>
+            ComfyUI folder
+            <ModelFolderSelect value={kind} onChange={setKind} />
           </label>
           <Button type='submit' busy={busy}>
             Upload

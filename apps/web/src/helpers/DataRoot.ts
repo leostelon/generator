@@ -3,13 +3,16 @@ import 'server-only'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { DATA_ROOT } from '@/config/Env'
-import type { ModelKind } from '@generator/shared/schema'
+import {
+  COMFY_MODEL_FOLDERS,
+  modelFolderForKind,
+  type ModelKind,
+} from '@generator/shared/schema'
 import { syncComfyModelPaths } from '@/helpers/ComfyPaths'
 
 export type DataPaths = {
   root: string
-  checkpoints: string
-  loras: string
+  models: string
   cache: string
   meta: string
   datasets: string
@@ -32,8 +35,7 @@ export function getDataPaths(): DataPaths {
   const meta = joinUnder(root, 'meta')
   return {
     root,
-    checkpoints: joinUnder(models, 'checkpoints'),
-    loras: joinUnder(models, 'loras'),
+    models,
     cache: joinUnder(root, 'cache'),
     meta,
     datasets: joinUnder(root, 'datasets'),
@@ -46,8 +48,9 @@ export function getDataPaths(): DataPaths {
 export async function ensureDataLayout(): Promise<DataPaths> {
   const paths = getDataPaths()
   await Promise.all([
-    mkdir(paths.checkpoints, { recursive: true }),
-    mkdir(paths.loras, { recursive: true }),
+    ...COMFY_MODEL_FOLDERS.map((folder): Promise<string | undefined> =>
+      mkdir(joinUnder(paths.models, folder), { recursive: true }),
+    ),
     mkdir(paths.cache, { recursive: true }),
     mkdir(paths.meta, { recursive: true }),
     mkdir(paths.datasets, { recursive: true }),
@@ -58,10 +61,6 @@ export async function ensureDataLayout(): Promise<DataPaths> {
 }
 
 export function kindDirectory(kind: ModelKind, paths: DataPaths): string {
-  switch (kind) {
-    case 'checkpoint':
-      return paths.checkpoints
-    case 'lora':
-      return paths.loras
-  }
+  const folder = modelFolderForKind(kind)
+  return joinUnder(paths.models, folder)
 }

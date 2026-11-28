@@ -4,12 +4,14 @@ import { createHash, randomUUID } from 'node:crypto'
 import { readdir, rename, rm, stat } from 'node:fs/promises'
 import { basename, relative, resolve } from 'node:path'
 import { MODEL_FILE_EXTENSIONS } from '@generator/shared/constants'
-import type {
-  List,
-  Model,
-  ModelKind,
-  ModelMeta,
-  UpdateModelBody,
+import {
+  COMFY_MODEL_FOLDERS,
+  modelFolderForKind,
+  type List,
+  type Model,
+  type ModelKind,
+  type ModelMeta,
+  type UpdateModelBody,
 } from '@generator/shared/schema'
 import {
   deleteModelMeta,
@@ -27,11 +29,12 @@ import {
 
 export async function listModels(): Promise<List<Model>> {
   const paths = await ensureDataLayout()
-  const checkpoints = await scanKind('checkpoint', paths)
-  const loras = await scanKind('lora', paths)
-  const data = [...checkpoints, ...loras].sort((a, b): number =>
-    a.name.localeCompare(b.name),
+  const scanned = await Promise.all(
+    COMFY_MODEL_FOLDERS.map((folder): Promise<Model[]> =>
+      scanKind(folder, paths),
+    ),
   )
+  const data = scanned.flat().sort((a, b): number => a.name.localeCompare(b.name))
   return {
     limit: data.length || 1,
     offset: 0,
@@ -64,7 +67,7 @@ export async function updateModel(
     tags: body.tags === undefined ? meta.tags : body.tags,
   }
 
-  if (body.kind && body.kind !== model.kind) {
+  if (body.kind && modelFolderForKind(body.kind) !== modelFolderForKind(model.kind)) {
     const destDir = kindDirectory(body.kind, paths)
     const destPath = joinUnder(destDir, basename(model.path))
     await assertInsideModels(destPath, paths)
@@ -73,7 +76,7 @@ export async function updateModel(
       ...nextMeta,
       filename: basename(destPath),
       relativePath: relative(paths.root, destPath),
-      kind: body.kind,
+      kind: modelFolderForKind(body.kind),
     }
   }
 
@@ -135,10 +138,11 @@ export async function registerInstalledFile({
     (await findMetaByRelativePath(relativePath))?.id ??
     modelIdForPath(relativePath)
 
+  const folder = modelFolderForKind(kind)
   const meta: ModelMeta = {
     id,
     displayName,
-    kind,
+    kind: folder,
     notes: null,
     trigger: null,
     tags: null,
@@ -150,7 +154,7 @@ export async function registerInstalledFile({
 
   return {
     id,
-    kind,
+    kind: folder,
     name: meta.filename,
     displayName,
     path: absolutePath,
@@ -176,6 +180,7 @@ async function scanKind(
   kind: ModelKind,
   paths: DataPaths,
 ): Promise<Model[]> {
+  const folder = modelFolderForKind(kind)
   const dir = kindDirectory(kind, paths)
   let entries: string[]
   try {
@@ -205,7 +210,7 @@ async function scanKind(
       await upsertModelMeta({
         id,
         displayName: stripExt(entry),
-        kind,
+        kind: folder,
         notes: null,
         trigger: null,
         tags: null,
@@ -215,9 +220,12 @@ async function scanKind(
       })
     }
     const meta = existing ?? (await getModelMeta(id))
+    const resolvedKind = meta?.kind
+      ? modelFolderForKind(meta.kind)
+      : folder
     models.push({
       id,
-      kind: meta?.kind ?? kind,
+      kind: resolvedKind,
       name: entry,
       displayName: meta?.displayName ?? stripExt(entry),
       path: absolutePath,

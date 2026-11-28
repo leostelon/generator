@@ -1,6 +1,42 @@
 import { z } from 'zod'
 
-export const ModelKindSchema = z.enum(['checkpoint', 'lora'])
+/** ComfyUI `models/` subfolders (Manager sidebar order). */
+export const COMFY_MODEL_FOLDERS = [
+  'checkpoints',
+  'loras',
+  'vae',
+  'text_encoders',
+  'diffusion_models',
+  'clip_vision',
+  'style_models',
+  'embeddings',
+  'diffusers',
+  'vae_approx',
+  'controlnet',
+  'gligen',
+  'upscale_models',
+  'latent_upscale_models',
+  'datasets',
+  'hypernetworks',
+  'photomaker',
+  'classifiers',
+  'model_patches',
+  'audio_encoders',
+  'background_removal',
+  'frame_interpolation',
+  'geometry_estimation',
+  'optical_flow',
+] as const
+
+export const ComfyModelFolderSchema = z.enum(COMFY_MODEL_FOLDERS)
+
+/** Legacy singular kinds stored in older meta — normalize to folder names. */
+export const LegacyModelKindSchema = z.enum(['checkpoint', 'lora'])
+
+export const ModelKindSchema = z.enum([
+  ...COMFY_MODEL_FOLDERS,
+  ...LegacyModelKindSchema.options,
+])
 
 export const ModelSourceKindSchema = z.enum([
   'huggingface',
@@ -77,6 +113,7 @@ export const DownloadJobSchema = z.object({
   updatedAt: z.string().datetime(),
 })
 
+export type ComfyModelFolder = z.infer<typeof ComfyModelFolderSchema>
 export type ModelKind = z.infer<typeof ModelKindSchema>
 export type ModelSourceKind = z.infer<typeof ModelSourceKindSchema>
 export type DownloadJobStatus = z.infer<typeof DownloadJobStatusSchema>
@@ -85,3 +122,104 @@ export type ModelMeta = z.infer<typeof ModelMetaSchema>
 export type UpdateModelBody = z.infer<typeof UpdateModelBodySchema>
 export type DownloadRequest = z.infer<typeof DownloadRequestSchema>
 export type DownloadJob = z.infer<typeof DownloadJobSchema>
+
+/** Map kind (including legacy aliases) to the on-disk ComfyUI folder name. */
+export function modelFolderForKind(kind: ModelKind): ComfyModelFolder {
+  switch (kind) {
+    case 'checkpoint':
+      return 'checkpoints'
+    case 'lora':
+      return 'loras'
+    case 'checkpoints':
+    case 'loras':
+    case 'vae':
+    case 'text_encoders':
+    case 'diffusion_models':
+    case 'clip_vision':
+    case 'style_models':
+    case 'embeddings':
+    case 'diffusers':
+    case 'vae_approx':
+    case 'controlnet':
+    case 'gligen':
+    case 'upscale_models':
+    case 'latent_upscale_models':
+    case 'datasets':
+    case 'hypernetworks':
+    case 'photomaker':
+    case 'classifiers':
+    case 'model_patches':
+    case 'audio_encoders':
+    case 'background_removal':
+    case 'frame_interpolation':
+    case 'geometry_estimation':
+    case 'optical_flow':
+      return kind
+  }
+}
+
+export function isCheckpointKind(kind: ModelKind): boolean {
+  switch (kind) {
+    case 'checkpoint':
+    case 'checkpoints':
+      return true
+    case 'lora':
+    case 'loras':
+    case 'vae':
+    case 'text_encoders':
+    case 'diffusion_models':
+    case 'clip_vision':
+    case 'style_models':
+    case 'embeddings':
+    case 'diffusers':
+    case 'vae_approx':
+    case 'controlnet':
+    case 'gligen':
+    case 'upscale_models':
+    case 'latent_upscale_models':
+    case 'datasets':
+    case 'hypernetworks':
+    case 'photomaker':
+    case 'classifiers':
+    case 'model_patches':
+    case 'audio_encoders':
+    case 'background_removal':
+    case 'frame_interpolation':
+    case 'geometry_estimation':
+    case 'optical_flow':
+      return false
+  }
+}
+
+export function isLoraKind(kind: ModelKind): boolean {
+  switch (kind) {
+    case 'lora':
+    case 'loras':
+      return true
+    case 'checkpoint':
+    case 'checkpoints':
+    case 'vae':
+    case 'text_encoders':
+    case 'diffusion_models':
+    case 'clip_vision':
+    case 'style_models':
+    case 'embeddings':
+    case 'diffusers':
+    case 'vae_approx':
+    case 'controlnet':
+    case 'gligen':
+    case 'upscale_models':
+    case 'latent_upscale_models':
+    case 'datasets':
+    case 'hypernetworks':
+    case 'photomaker':
+    case 'classifiers':
+    case 'model_patches':
+    case 'audio_encoders':
+    case 'background_removal':
+    case 'frame_interpolation':
+    case 'geometry_estimation':
+    case 'optical_flow':
+      return false
+  }
+}

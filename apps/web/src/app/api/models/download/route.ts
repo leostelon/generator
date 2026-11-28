@@ -36,7 +36,7 @@ async function handleUpload(request: NextRequest): Promise<Response> {
 
   const kindParsed = ModelKindSchema.safeParse(kindValue)
   if (!kindParsed.success) {
-    return jsonError('kind must be checkpoint or lora')
+    return jsonError('kind must be a ComfyUI models folder')
   }
 
   const destName =

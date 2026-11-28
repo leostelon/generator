@@ -14,6 +14,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { COMFYUI_DIR, DATA_ROOT } from '@/config/Env'
+import { COMFY_MODEL_FOLDERS } from '@generator/shared/schema'
 import { joinUnder } from '@/helpers/DataRoot'
 
 const GENERATOR_BLOCK_START = '# BEGIN generator-managed'
@@ -21,7 +22,7 @@ const GENERATOR_BLOCK_END = '# END generator-managed'
 
 /**
  * Point ComfyUI at DATA_ROOT models via extra_model_paths.yaml and by
- * replacing Comfy's checkpoints/loras dirs with symlinks into DATA_ROOT.
+ * replacing Comfy's model dirs with symlinks into DATA_ROOT.
  * Also registers output/ so trained LoRAs show up without a copy step.
  */
 export async function syncComfyModelPaths(): Promise<void> {
@@ -30,22 +31,18 @@ export async function syncComfyModelPaths(): Promise<void> {
     return
   }
 
-  const checkpoints = joinUnder(DATA_ROOT, 'models', 'checkpoints')
-  const loras = joinUnder(DATA_ROOT, 'models', 'loras')
   const output = joinUnder(DATA_ROOT, 'output')
-  await mkdir(checkpoints, { recursive: true })
-  await mkdir(loras, { recursive: true })
   await mkdir(output, { recursive: true })
 
   await Promise.all([
-    replaceDirWithSymlink(
-      checkpoints,
-      join(/* turbopackIgnore: true */ comfyDir, 'models', 'checkpoints'),
-    ),
-    replaceDirWithSymlink(
-      loras,
-      join(/* turbopackIgnore: true */ comfyDir, 'models', 'loras'),
-    ),
+    ...COMFY_MODEL_FOLDERS.map(async (folder): Promise<void> => {
+      const target = joinUnder(DATA_ROOT, 'models', folder)
+      await mkdir(target, { recursive: true })
+      await replaceDirWithSymlink(
+        target,
+        join(/* turbopackIgnore: true */ comfyDir, 'models', folder),
+      )
+    }),
     writeExtraModelPaths(comfyDir),
   ])
 }
@@ -71,16 +68,19 @@ async function writeExtraModelPaths(comfyDir: string): Promise<void> {
     /* turbopackIgnore: true */ comfyDir,
     'extra_model_paths.yaml',
   )
-  // Multiline loras: installed Library LoRAs + train Outputs folder.
+  const folderLines = COMFY_MODEL_FOLDERS.flatMap((folder): string[] => {
+    if (folder === 'loras') {
+      // Multiline: installed Library LoRAs + train Outputs folder.
+      return ['  loras: |', '    models/loras/', '    output/']
+    }
+    return [`  ${folder}: models/${folder}/`]
+  })
   const block = [
     GENERATOR_BLOCK_START,
     'generator:',
     '  is_default: true',
     `  base_path: ${yamlString(DATA_ROOT)}`,
-    '  checkpoints: models/checkpoints/',
-    '  loras: |',
-    '    models/loras/',
-    '    output/',
+    ...folderLines,
     GENERATOR_BLOCK_END,
     '',
   ].join('\n')

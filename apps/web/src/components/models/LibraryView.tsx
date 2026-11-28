@@ -2,7 +2,13 @@
 
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react'
 import Link from 'next/link'
-import type { Dataset, List, Model } from '@generator/shared/schema'
+import {
+  COMFY_MODEL_FOLDERS,
+  modelFolderForKind,
+  type Dataset,
+  type List,
+  type Model,
+} from '@generator/shared/schema'
 import { Button, ButtonLink } from '@/components/ui/Button'
 import { formatBytes } from '@/utils/FormatBytes'
 import styles from './LibraryView.module.css'
@@ -81,12 +87,14 @@ export function LibraryView(): ReactElement {
     await navigator.clipboard.writeText(path)
   }
 
-  const checkpoints = models.filter(
-    (model): boolean => model.kind === 'checkpoint',
-  )
-  const loras = models.filter((model): boolean => model.kind === 'lora')
-  const empty =
-    checkpoints.length === 0 && loras.length === 0 && datasets.length === 0
+  const modelsByFolder = COMFY_MODEL_FOLDERS.map((folder) => ({
+    folder,
+    models: models.filter(
+      (model): boolean => modelFolderForKind(model.kind) === folder,
+    ),
+  })).filter((group): boolean => group.models.length > 0)
+
+  const empty = models.length === 0 && datasets.length === 0
 
   return (
     <div className={styles.page}>
@@ -94,8 +102,8 @@ export function LibraryView(): ReactElement {
         <p className={styles.kicker}>Installed on this box</p>
         <h1>Library</h1>
         <p className={styles.lede}>
-          Checkpoints, LoRAs, and datasets. Pull weights from Get models or
-          upload a dataset — no scp required.
+          Models by ComfyUI folder, plus training datasets. Pull weights from
+          Get models or upload a dataset — no scp required.
         </p>
         <div className={styles.actions}>
           <ButtonLink href='/get'>Get models</ButtonLink>
@@ -118,35 +126,25 @@ export function LibraryView(): ReactElement {
         </p>
       ) : (
         <>
-          <CollapsibleSection
-            title='Checkpoints'
-            count={checkpoints.length}
-            defaultOpen
-          >
-            {checkpoints.length === 0 ? (
-              <p className={styles.sectionEmpty}>No checkpoints yet.</p>
-            ) : (
-              <ModelRows
-                models={checkpoints}
-                busyId={busyId}
-                onDelete={onDeleteModel}
-                onCopyPath={copyPath}
-              />
-            )}
-          </CollapsibleSection>
-
-          <CollapsibleSection title='LoRAs' count={loras.length} defaultOpen>
-            {loras.length === 0 ? (
-              <p className={styles.sectionEmpty}>No LoRAs yet.</p>
-            ) : (
-              <ModelRows
-                models={loras}
-                busyId={busyId}
-                onDelete={onDeleteModel}
-                onCopyPath={copyPath}
-              />
-            )}
-          </CollapsibleSection>
+          {modelsByFolder.map(
+            (group): ReactElement => (
+              <CollapsibleSection
+                key={group.folder}
+                title={group.folder}
+                count={group.models.length}
+                defaultOpen={
+                  group.folder === 'checkpoints' || group.folder === 'loras'
+                }
+              >
+                <ModelRows
+                  models={group.models}
+                  busyId={busyId}
+                  onDelete={onDeleteModel}
+                  onCopyPath={copyPath}
+                />
+              </CollapsibleSection>
+            ),
+          )}
 
           <CollapsibleSection
             title='Datasets'

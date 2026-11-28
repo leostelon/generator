@@ -23,11 +23,12 @@ import {
   SDXL_RESOLUTION_THRESHOLD,
   TRAIN_LOG_TAIL_MAX,
 } from '@generator/shared/constants'
-import type {
-  StartTrainBody,
-  TrainJob,
-  TrainLogEvent,
-  TrainStatus,
+import {
+  isCheckpointKind,
+  type StartTrainBody,
+  type TrainJob,
+  type TrainLogEvent,
+  type TrainStatus,
 } from '@generator/shared/schema'
 import {
   KOHYA_ACCELERATE,
@@ -37,7 +38,12 @@ import {
 } from '@/config/Env'
 import { getDataset } from '@/helpers/Datasets'
 import { syncComfyModelPaths } from '@/helpers/ComfyPaths'
-import { ensureDataLayout, getDataPaths, joinUnder } from '@/helpers/DataRoot'
+import {
+  ensureDataLayout,
+  getDataPaths,
+  joinUnder,
+  kindDirectory,
+} from '@/helpers/DataRoot'
 import { getModel, registerInstalledFile } from '@/helpers/Models'
 
 type TrainBase = 'sdxl' | 'sd15'
@@ -104,7 +110,7 @@ class TrainWorker {
     if (!model) {
       throw new Error('Checkpoint not found')
     }
-    if (model.kind !== 'checkpoint') {
+    if (!isCheckpointKind(model.kind)) {
       throw new Error('Selected model must be a checkpoint')
     }
 
@@ -381,7 +387,8 @@ class TrainWorker {
   private async publishOutputToLoras(job: InternalJob): Promise<void> {
     try {
       const paths = getDataPaths()
-      await mkdir(paths.loras, { recursive: true })
+      const lorasDir = kindDirectory('loras', paths)
+      await mkdir(lorasDir, { recursive: true })
       const entries = await readdir(job.outputDir)
       const matches = entries
         .filter(
@@ -403,7 +410,7 @@ class TrainWorker {
       }
 
       const sourcePath = joinUnder(job.outputDir, preferred)
-      const destPath = joinUnder(paths.loras, preferred)
+      const destPath = joinUnder(lorasDir, preferred)
       try {
         await rm(destPath, { force: true })
       } catch {
@@ -416,7 +423,7 @@ class TrainWorker {
       }
 
       await registerInstalledFile({
-        kind: 'lora',
+        kind: 'loras',
         absolutePath: destPath,
         sourceUrl: null,
         displayName: job.outputName,
