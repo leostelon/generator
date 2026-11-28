@@ -1,0 +1,14 @@
+---
+description: Write HTTP status codes inline in the backend
+globs: apps/backend/**/*.ts
+alwaysApply: false
+---
+
+# HTTP status codes
+
+Pass HTTP status codes as numeric literals. Do not store them in named constants.
+
+```typescript
+response.status(201).json(user)
+response.status(409).json(conflict)
+```

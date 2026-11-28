@@ -1,0 +1,20 @@
+---
+description: Use List<T> for paginated values
+globs: "**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# Pagination
+
+Use `List<T>` from `@companion/shared/schema` for every paginated value: parameters, locals, and return types. Do not declare a separate page type. A list is `{ limit, offset, data }`.
+
+```typescript
+import type { HydratedVideo, List, ListVideosQuery } from '@companion/shared/schema'
+import { page } from '@/utils/Page.ts'
+
+async list(query: ListVideosQuery): Promise<List<HydratedVideo>> {
+  const rows = await this.listHydrated(listInput)
+  const pageInput = { data: rows, limit, offset }
+  return page(pageInput)
+}
+```

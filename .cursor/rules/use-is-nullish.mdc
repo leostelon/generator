@@ -1,0 +1,17 @@
+---
+description: Use isNullish for missing values in the backend
+globs: apps/backend/**/*.ts
+alwaysApply: false
+---
+
+# Missing values
+
+Use `isNullish()` from `@companion/shared/utils` when a value may be missing. Do not compare with `=== undefined` or `=== null`.
+
+```typescript
+import { isNullish } from '@companion/shared/utils'
+
+if (isNullish(account)) {
+  throw new Error('Invalid login')
+}
+```

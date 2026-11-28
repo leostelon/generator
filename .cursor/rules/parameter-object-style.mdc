@@ -1,0 +1,33 @@
+---
+description: Function parameter counts and typed parameter objects
+globs: "**/*.{ts,tsx}"
+alwaysApply: false
+---
+
+# Parameter style
+
+Use at most two positional parameters. Prefer a single typed parameter object for three or more values.
+
+- One or two values: positional parameters.
+- Three or four values: one parameter object with an **inline** type.
+- Five or more values: one parameter object with a **separate named type** in the same file (or under `types/` when shared across files).
+
+```typescript
+function pair(left: number, right: number): number {
+  return left + right
+}
+
+function quartet({ a, b, c, d }: { a: A; b: B; c: C; d: D }): void {}
+
+type QuorumParams = {
+  a: A
+  b: B
+  c: C
+  d: D
+  e: E
+}
+
+function quorum(params: QuorumParams): void {}
+```
+
+Express handlers typed with `Request`, `Response`, and `NextFunction` keep their positional signatures. React component `Props` types stay as named props objects.

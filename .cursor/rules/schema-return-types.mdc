@@ -1,0 +1,25 @@
+---
+description: Use Zod schema types instead of Drizzle inferred types in the backend
+globs: apps/backend/**/*.ts
+alwaysApply: false
+---
+
+# Schema types
+
+Do not use Drizzle inferred types such as `typeof table.$inferSelect` or
+`typeof table.$inferInsert` for application types, parameters, locals, or
+return types. Do not use bare `typeof` in a return type either.
+
+Parse database rows with the named Zod schema and use the inferred schema type.
+
+```typescript
+async markReady(videoId: string): Promise<Video> {
+  const ready = rows[0]
+  return VideoSchema.parse(ready)
+}
+
+interface HydratedVideoRow {
+  video: Video
+  channel: Channel
+}
+```
