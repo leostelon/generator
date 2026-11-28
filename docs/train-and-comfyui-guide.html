@@ -372,7 +372,7 @@ DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
 WEB_PORT="${WEB_PORT:-40001}"
 COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
 
-need_cmd() { command -v "$1" >/dev/null 2>&1; }
+need_cmd() { command -v "$1" &gt;/dev/null 2&gt;&amp;1; }
 
 link_comfy_models() {
   local comfy="$1"
@@ -388,7 +388,7 @@ link_comfy_models() {
     if [[ -d "$link" ]]; then
       shopt -s nullglob dotglob
       for item in "$link"/*; do
-        mv -n "$item" "$target/" 2>/dev/null || true
+        mv -n "$item" "$target/" 2&gt;/dev/null || true
       done
       shopt -u nullglob dotglob
       rm -rf "$link"
@@ -397,53 +397,55 @@ link_comfy_models() {
   }
   link_or_replace "$DATA_ROOT/models/checkpoints" "$comfy/models/checkpoints"
   link_or_replace "$DATA_ROOT/models/loras" "$comfy/models/loras"
-  cat > "$comfy/extra_model_paths.yaml" <<EOF
-# BEGIN generator-managed
-generator:
-  base_path: ${DATA_ROOT}
-  checkpoints: models/checkpoints/
-  loras: models/loras/
-# END generator-managed
-EOF
-  echo "==> linked Comfy models -> $DATA_ROOT/models/{checkpoints,loras}"
+  {
+    printf '%s\n' \
+      '# BEGIN generator-managed' \
+      'generator:' \
+      "  base_path: ${DATA_ROOT}" \
+      '  checkpoints: models/checkpoints/' \
+      '  loras: models/loras/' \
+      '# END generator-managed' \
+      &gt; "$comfy/extra_model_paths.yaml"
+  }
+  echo "==&gt; linked Comfy models -&gt; $DATA_ROOT/models/checkpoints and loras"
 }
 
-echo "==> GPU check"
+echo "==&gt; GPU check"
 if need_cmd nvidia-smi; then nvidia-smi; else echo "WARN: nvidia-smi not found"; fi
 
 if [[ "$(id -u)" -eq 0 ]]; then APT=(apt-get); else APT=(sudo apt-get); fi
 
-echo "==> apt packages"
+echo "==&gt; apt packages"
 MISSING=()
 for p in sudo vim git python3 python3-venv python3-pip wget ca-certificates python3-tk libgl1 libglib2.0-0 curl; do
-  if ! dpkg -s "$p" >/dev/null 2>&1; then MISSING+=("$p"); fi
+  if ! dpkg -s "$p" &gt;/dev/null 2&gt;&amp;1; then MISSING+=("$p"); fi
 done
 if ((${#MISSING[@]})); then
   "${APT[@]}" update
   "${APT[@]}" install -y "${MISSING[@]}"
 fi
 
-if ! need_cmd node || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' 2>/dev/null; then
-  echo "==> install Node.js 24 + npm"
+if ! need_cmd node || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) &gt;= 24 ? 0 : 1)' 2&gt;/dev/null; then
+  echo "==&gt; install Node.js 24 + npm"
   curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
   "${APT[@]}" install -y nodejs
 fi
 
 if [[ ! -d "$KOHYA_DIR/.git" ]]; then
-  echo "==> clone kohya_ss -> $KOHYA_DIR"
+  echo "==&gt; clone kohya_ss -&gt; $KOHYA_DIR"
   git clone --recursive https://github.com/bmaltais/kohya_ss.git "$KOHYA_DIR"
 fi
 git -C "$KOHYA_DIR" submodule update --init --recursive
 
 if [[ ! -x "$KOHYA_DIR/venv/bin/python" ]] || [[ "$FORCE_PIP" == "1" ]]; then
-  echo "==> kohya venv + pip deps"
+  echo "==&gt; kohya venv + pip deps"
   python3 -m venv "$KOHYA_DIR/venv"
   source "$KOHYA_DIR/venv/bin/activate"
   cd "$KOHYA_DIR"
   pip install -U pip
   if [[ -f requirements_linux.txt ]]; then
     sed -i \
-      -e 's/^tensorboard==.*/tensorboard>=2.16,<2.17/' \
+      -e 's/^tensorboard==.*/tensorboard&gt;=2.16,&lt;2.17/' \
       -e 's/^tensorflow==.*/tensorflow==2.16.2/' \
       requirements_linux.txt
     pip install -r requirements_linux.txt
@@ -452,7 +454,7 @@ if [[ ! -x "$KOHYA_DIR/venv/bin/python" ]] || [[ "$FORCE_PIP" == "1" ]]; then
   fi
   deactivate || true
 else
-  echo "==> kohya venv already present (set FORCE_PIP=1 to reinstall)"
+  echo "==&gt; kohya venv already present (set FORCE_PIP=1 to reinstall)"
 fi
 
 mkdir -p \
@@ -464,33 +466,33 @@ SDXL="$LORA_DIR/models/sd_xl_base_1.0.safetensors"
 SDXL_URL="https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors"
 if [[ "$DOWNLOAD_SDXL" == "1" ]]; then
   if [[ -f "$SDXL" ]]; then
-    SIZE="$(stat -c%s "$SDXL" 2>/dev/null || stat -f%z "$SDXL")"
+    SIZE="$(stat -c%s "$SDXL" 2&gt;/dev/null || stat -f%z "$SDXL")"
     if [[ "$SIZE" -gt 6000000000 ]]; then
-      echo "==> SDXL already present ($SIZE bytes)"
+      echo "==&gt; SDXL already present ($SIZE bytes)"
     else
-      echo "==> SDXL incomplete; re-downloading"
+      echo "==&gt; SDXL incomplete; re-downloading"
       wget -O "$SDXL" "$SDXL_URL"
     fi
   else
-    echo "==> downloading SDXL (~6.5GB)"
+    echo "==&gt; downloading SDXL (~6.5GB)"
     wget -O "$SDXL" "$SDXL_URL"
   fi
 else
-  echo "==> skip SDXL (set DOWNLOAD_SDXL=1 to fetch into $SDXL)"
+  echo "==&gt; skip SDXL (set DOWNLOAD_SDXL=1 to fetch into $SDXL)"
 fi
 
 mkdir -p "$DATA_DIR"/{models/checkpoints,models/loras,datasets,output,cache,meta}
 link_comfy_models "$COMFYUI_DIR"
 
 if [[ ! -d "$WEB_DIR/.git" ]]; then
-  echo "==> clone generator -> $WEB_DIR"
+  echo "==&gt; clone generator -&gt; $WEB_DIR"
   if ! git clone "$WEB_REPO" "$WEB_DIR"; then
     echo "WARN: clone failed. Set WEB_REPO to a reachable URL, or scp/rsync the repo to $WEB_DIR"
   fi
 fi
 
 if [[ -f "$WEB_DIR/package.json" ]]; then
-  echo "==> npm install (monorepo root) + start web on :$WEB_PORT"
+  echo "==&gt; npm install (monorepo root) + start web on :$WEB_PORT"
   cd "$WEB_DIR"
   npm install
   export DATA_DIR DATA_ROOT COMFYUI_DIR PORT="$WEB_PORT" HOSTNAME=0.0.0.0
@@ -503,15 +505,15 @@ if [[ -f "$WEB_DIR/package.json" ]]; then
     fi
     cd "$STANDALONE"
     nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" COMFYUI_DIR="$COMFYUI_DIR" \
-      node apps/web/server.js >/tmp/generator-web.log 2>&1 &
+      node apps/web/server.js &gt;/tmp/generator-web.log 2&gt;&amp;1 &amp;
   else
     echo "WARN: build failed; starting next dev instead"
     cd "$WEB_DIR/apps/web"
     nohup env DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" COMFYUI_DIR="$COMFYUI_DIR" \
-      npx next dev --hostname 0.0.0.0 --port "$WEB_PORT" >/tmp/generator-web.log 2>&1 &
+      npx next dev --hostname 0.0.0.0 --port "$WEB_PORT" &gt;/tmp/generator-web.log 2&gt;&amp;1 &amp;
   fi
   sleep 2
-  if ! curl -sf "http://127.0.0.1:$WEB_PORT/" >/dev/null; then
+  if ! curl -sf "http://127.0.0.1:$WEB_PORT/" &gt;/dev/null; then
     echo "WARN: web not responding on :$WEB_PORT — see /tmp/generator-web.log"
     tail -n 40 /tmp/generator-web.log || true
   else
@@ -521,7 +523,7 @@ else
   echo "WARN: no package.json under $WEB_DIR — skip web UI (check WEB_REPO clone)"
 fi
 
-echo "==> done"
+echo "==&gt; done"
 echo "    kohya:  source $KOHYA_DIR/venv/bin/activate"
 echo "    data:   $DATA_DIR"
 echo "    lora:   $LORA_DIR"
@@ -536,32 +538,6 @@ echo "    web:    :$WEB_PORT"</pre>
         <div class="inline-cmd">
           <pre id="cmd-run">chmod +x script.sh &amp;&amp; ./script.sh</pre>
           <button type="button" class="copy" data-copy="cmd-run">Copy</button>
-        </div>
-        <div class="card">
-          <p>When it finishes you should have:</p>
-          <ul>
-            <li><code>$HOME/kohya_ss</code> + venv</li>
-            <li><code>$HOME/lora_oc/{models,dataset/10_ocrena,output}</code></li>
-            <li>Generator web UI on <code>0.0.0.0:40001</code> (log <code>/tmp/generator-web.log</code>)</li>
-          </ul>
-          <p class="muted">If :40001 refuses connections, restart the standalone server:</p>
-          <div class="inline-cmd">
-            <pre id="cmd-web-restart">cat /tmp/generator-web.log
-WEB_DIR="${WEB_DIR:-$HOME/generator}"
-WEB_PORT="${WEB_PORT:-40001}"
-DATA_DIR="${DATA_DIR:-$HOME/data}"
-COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
-STANDALONE="$WEB_DIR/apps/web/.next/standalone"
-mkdir -p "$STANDALONE/apps/web/.next" "$STANDALONE/apps/web/public"
-cp -a "$WEB_DIR/apps/web/.next/static" "$STANDALONE/apps/web/.next/static"
-cd "$STANDALONE"
-nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_DIR" COMFYUI_DIR="$COMFYUI_DIR" \
-  node apps/web/server.js >/tmp/generator-web.log 2>&1 &
-sleep 2
-curl -sf "http://127.0.0.1:$WEB_PORT/" &amp;&amp; echo OK || (echo FAIL; tail -n 40 /tmp/generator-web.log)</pre>
-            <button type="button" class="copy" data-copy="cmd-web-restart">Copy</button>
-          </div>
-          <p class="muted" style="margin-bottom:0">Activate training env later with <code>source "$HOME/kohya_ss/venv/bin/activate"</code>.</p>
         </div>
       </li>
 
