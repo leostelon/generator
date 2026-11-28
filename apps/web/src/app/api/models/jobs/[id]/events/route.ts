@@ -1,9 +1,21 @@
 import type { NextRequest } from 'next/server'
+import type { DownloadJob, DownloadJobStatus } from '@generator/shared/schema'
 import { getDownloadWorker } from '@/helpers/DownloadWorker'
-import type { DownloadJob } from '@generator/shared/schema'
 
 type RouteContext = {
   params: Promise<{ id: string }>
+}
+
+function isTerminal(status: DownloadJobStatus): boolean {
+  switch (status) {
+    case 'completed':
+    case 'failed':
+    case 'cancelled':
+      return true
+    case 'queued':
+    case 'running':
+      return false
+  }
 }
 
 export async function GET(
@@ -23,22 +35,27 @@ export async function GET(
 
   const stream = new ReadableStream<Uint8Array>({
     start(controller): void {
+      const closeStream = (): void => {
+        if (closed) {
+          return
+        }
+        closed = true
+        unsubscribe?.()
+        try {
+          controller.enqueue(encoder.encode('event: end\ndata: done\n\n'))
+          controller.close()
+        } catch {
+          // already closed
+        }
+      }
+
       const send = (job: DownloadJob): void => {
         if (closed) {
           return
         }
         controller.enqueue(encoder.encode(`data: ${JSON.stringify(job)}\n\n`))
-        switch (job.status) {
-          case 'completed':
-          case 'failed':
-          case 'cancelled':
-            closed = true
-            unsubscribe?.()
-            controller.close()
-            break
-          case 'queued':
-          case 'running':
-            break
+        if (isTerminal(job.status)) {
+          closeStream()
         }
       }
 

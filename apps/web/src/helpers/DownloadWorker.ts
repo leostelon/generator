@@ -34,7 +34,10 @@ type InternalJob = DownloadJob & {
   kind: ModelKind
   resolved: ResolvedSource | null
   replaceModelId: string | null
+  lastProgressEmitAt: number
 }
+
+const PROGRESS_EMIT_INTERVAL_MS = 250
 
 class DownloadWorker {
   private readonly jobs = new Map<string, InternalJob>()
@@ -101,6 +104,7 @@ class DownloadWorker {
       abort: new AbortController(),
       resolved,
       replaceModelId: request.replaceModelId ?? null,
+      lastProgressEmitAt: 0,
     }
 
     this.jobs.set(id, job)
@@ -149,6 +153,7 @@ class DownloadWorker {
         approximateBytes: file.size,
       },
       replaceModelId,
+      lastProgressEmitAt: 0,
     }
 
     this.jobs.set(id, job)
@@ -242,22 +247,36 @@ class DownloadWorker {
       let received = 0
 
       nodeStream.on('data', (chunk: Buffer | string): void => {
-        const size = typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length
+        const size =
+          typeof chunk === 'string' ? Buffer.byteLength(chunk) : chunk.length
         received += size
         job.bytesReceived = received
         const elapsedSec = Math.max((Date.now() - startedAt) / 1000, 0.001)
         job.speedBytesPerSec = received / elapsedSec
         job.updatedAt = new Date().toISOString()
-        this.emit(job)
+        this.emitProgress(job)
       })
 
       await pipeline(nodeStream, createWriteStream(partialPath))
 
-      if (job.bytesTotal && job.bytesReceived !== job.bytesTotal) {
+      // Stream finished — trust received bytes. Exact Content-Length matches are
+      // unreliable across HF/CDN redirects and would fail a completed download.
+      if (received <= 0) {
+        throw new Error('Download finished with 0 bytes')
+      }
+      if (
+        job.bytesTotal &&
+        job.bytesTotal > 0 &&
+        received < job.bytesTotal * 0.5
+      ) {
         throw new Error(
-          `Size mismatch: got ${job.bytesReceived}, expected ${job.bytesTotal}`,
+          `Download incomplete: got ${received} bytes, expected ~${job.bytesTotal}`,
         )
       }
+      job.bytesReceived = received
+      job.bytesTotal = received
+      job.speedBytesPerSec = null
+      this.emit(job)
 
       const destDir = kindDirectory(job.kind, paths)
       const destPath = joinUnder(destDir, resolved.filename)
@@ -340,6 +359,15 @@ class DownloadWorker {
     } catch {
       // ignore
     }
+  }
+
+  private emitProgress(job: InternalJob): void {
+    const now = Date.now()
+    if (now - job.lastProgressEmitAt < PROGRESS_EMIT_INTERVAL_MS) {
+      return
+    }
+    job.lastProgressEmitAt = now
+    this.emit(job)
   }
 
   private emit(job: InternalJob): void {

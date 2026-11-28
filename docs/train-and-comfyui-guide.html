@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Train + ComfyUI — GPU pod guide</title>
+  <style>
+    :root {
+      --bg: #f3efe6;
+      --bg-accent: #e7e0d2;
+      --ink: #1a1f1c;
+      --muted: #5a635c;
+      --line: #c9c0b0;
+      --panel: #fffdf8;
+      --code-bg: #1e2420;
+      --code-fg: #e8efe6;
+      --accent: #0f6b4c;
+      --accent-soft: #d4ebe1;
+      --warn: #8a5a10;
+      --radius: 10px;
+      --font: "IBM Plex Sans", "Source Sans 3", "Segoe UI", sans-serif;
+      --mono: "IBM Plex Mono", "Source Code Pro", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      font: 16px/1.55 var(--font);
+      background:
+        radial-gradient(1200px 500px at 10% -10%, #dfece4 0%, transparent 55%),
+        radial-gradient(900px 400px at 100% 0%, #efe6d4 0%, transparent 50%),
+        linear-gradient(180deg, var(--bg) 0%, #ebe4d8 100%);
+      min-height: 100vh;
+    }
+
+    main {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 2.5rem 1.25rem 4rem;
+    }
+
+    h1 {
+      font-size: clamp(1.75rem, 4vw, 2.35rem);
+      letter-spacing: -0.02em;
+      margin: 0 0 0.4rem;
+      line-height: 1.15;
+    }
+
+    .lede {
+      color: var(--muted);
+      margin: 0 0 2rem;
+      max-width: 42rem;
+    }
+
+    h2 {
+      font-size: 1.15rem;
+      margin: 2.25rem 0 0.75rem;
+      letter-spacing: -0.01em;
+    }
+
+    h2 .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 1.7rem;
+      height: 1.7rem;
+      margin-right: 0.45rem;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 600;
+      vertical-align: -0.1rem;
+    }
+
+    p, li { color: var(--ink); }
+    .muted { color: var(--muted); }
+    a { color: var(--accent); }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1rem 1.1rem;
+      margin: 0.75rem 0 1.25rem;
+    }
+
+    .card p:first-child { margin-top: 0; }
+    .card p:last-child { margin-bottom: 0; }
+
+    code, kbd {
+      font-family: var(--mono);
+      font-size: 0.9em;
+      background: var(--bg-accent);
+      padding: 0.1em 0.35em;
+      border-radius: 4px;
+    }
+
+    .collapse-wrap {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--panel);
+      margin: 0.75rem 0 1.25rem;
+      overflow: hidden;
+    }
+
+    .collapse-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.65rem 0.85rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg-accent);
+    }
+
+    .collapse-bar .collapse-label {
+      font-weight: 600;
+    }
+
+    .collapse-bar .summary-meta {
+      margin-left: 0;
+      font-weight: 500;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .collapse-bar button.copy {
+      margin-left: auto;
+      background: var(--panel);
+    }
+
+    details.block {
+      border: none;
+      border-radius: 0;
+      background: transparent;
+      margin: 0;
+      overflow: hidden;
+    }
+
+    details.block > summary {
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.85rem 1rem;
+      font-weight: 600;
+      user-select: none;
+    }
+
+    details.block > summary::-webkit-details-marker { display: none; }
+
+    details.block > summary::before {
+      content: "▸";
+      color: var(--accent);
+      font-size: 0.85rem;
+      transition: transform 0.15s ease;
+    }
+
+    details.block[open] > summary::before { transform: rotate(90deg); }
+
+    .summary-meta {
+      margin-left: auto;
+      font-weight: 500;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    button.copy {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--ink);
+      font: 600 0.8rem/1 var(--font);
+      padding: 0.45rem 0.7rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    button.copy:hover { border-color: var(--accent); color: var(--accent); }
+    button.copy.ok {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    pre {
+      margin: 0;
+      padding: 0 1rem 1rem;
+      overflow-x: auto;
+      background: var(--code-bg);
+      color: var(--code-fg);
+      font: 0.8rem/1.5 var(--mono);
+    }
+
+    details.block pre {
+      border-radius: 0;
+      margin: 0;
+    }
+
+    .inline-cmd {
+      display: flex;
+      align-items: stretch;
+      gap: 0.5rem;
+      margin: 0.6rem 0 1rem;
+    }
+
+    .inline-cmd pre {
+      flex: 1;
+      margin: 0;
+      padding: 0.75rem 1rem;
+      border-radius: var(--radius);
+    }
+
+    .inline-cmd button.copy {
+      align-self: stretch;
+      background: var(--panel);
+    }
+
+    ol.steps {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    ol.rent-steps {
+      margin: 0.5rem 0 1rem;
+      padding-left: 1.35rem;
+    }
+
+    ol.rent-steps > li {
+      margin: 0.65rem 0;
+    }
+
+    .note {
+      border-left: 3px solid var(--accent);
+      padding: 0.15rem 0 0.15rem 0.85rem;
+      color: var(--muted);
+      margin: 0.5rem 0 1rem;
+    }
+
+    .warn {
+      border-left-color: var(--warn);
+    }
+
+    footer {
+      margin-top: 3rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 560px) {
+      .inline-cmd { flex-direction: column; }
+      .summary-meta { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Train + ComfyUI on a GPU pod</h1>
+    <p class="lede">
+      Numbered SSH bootstrap for a Lium-style Ubuntu GPU box: rent a pod, run
+      <code>script.sh</code> (kohya + Node + generator web UI on port <strong>40001</strong>), then
+      install ComfyUI on <strong>40000</strong>.
+    </p>
+
+    <!-- ── SSH ───────────────────────────────────────────── -->
+    <h2>SSH into the pod</h2>
+    <p class="muted">Replace placeholders with values from your provider dashboard.</p>
+    <div class="inline-cmd">
+      <pre id="ssh-cmd">ssh -p PORT root@HOST</pre>
+      <button type="button" class="copy" data-copy="ssh-cmd">Copy</button>
+    </div>
+    <p class="note">Example shape: <code>ssh -p 12345 root@203.0.113.10</code>. Use the provider’s user if not root.</p>
+
+    <!-- ── Rent & start ──────────────────────────────────── -->
+    <h2>Rent &amp; start GPU</h2>
+    <p>
+      Lium builds a pasted <strong>Dockerfile</strong> (not shell). Use the block
+      below, or pick template <code>PyTorch, CUDA 12 · Ubuntu 22.04</code>.
+      Expose ports <code>22</code>, <code>40001</code> (web), <code>40000</code> (ComfyUI) and add your SSH key above.
+    </p>
+
+    <ol class="rent-steps">
+      <li>
+        <strong>Add your SSH public key</strong> in the provider’s rental / install UI
+        (SSH keys, authorized keys, or “access” field). Paste the contents of
+        <code>~/.ssh/id_ed25519.pub</code> or <code>~/.ssh/id_rsa.pub</code> from your laptop —
+        not the private key.
+        <div class="inline-cmd">
+          <pre id="cmd-pubkey">cat ~/.ssh/id_ed25519.pub 2>/dev/null || cat ~/.ssh/id_rsa.pub</pre>
+          <button type="button" class="copy" data-copy="cmd-pubkey">Copy</button>
+        </div>
+      </li>
+      <li>
+        Start the rental (Dockerfile below), wait until the pod is running, then SSH in with the
+        host/port from the dashboard.
+      </li>
+    </ol>
+
+    <div class="collapse-wrap">
+      <div class="collapse-bar">
+        <span class="collapse-label">Dockerfile paste</span>
+        <span class="summary-meta">expand to view · Copy works collapsed</span>
+        <button type="button" class="copy" data-copy="docker-paste">Copy</button>
+      </div>
+      <details class="block">
+        <summary>
+          Show / hide source
+          <span class="summary-meta">PyTorch CUDA 12 · Lium Dockerfile</span>
+        </summary>
+        <pre id="docker-paste">FROM pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime
+CMD ["sleep", "infinity"]</pre>
+      </details>
+    </div>
+
+    <!-- ── Steps ─────────────────────────────────────────── -->
+    <ol class="steps">
+      <li>
+        <h2><span class="num">1</span> Install vim</h2>
+        <p class="muted"><code>script.sh</code> also installs <code>vim</code> if missing; this is enough to edit before the first run.</p>
+        <div class="inline-cmd">
+          <pre id="cmd-vim">apt-get update &amp;&amp; apt-get install -y vim</pre>
+          <button type="button" class="copy" data-copy="cmd-vim">Copy</button>
+        </div>
+      </li>
+
+      <li>
+        <h2><span class="num">2</span> Create <code>script.sh</code> with vi</h2>
+        <div class="inline-cmd">
+          <pre id="cmd-vi">vi script.sh</pre>
+          <button type="button" class="copy" data-copy="cmd-vi">Copy</button>
+        </div>
+        <p class="note">In vi: <kbd>i</kbd> to insert, paste the script, <kbd>Esc</kbd> then <kbd>:wq</kbd> Enter to save.</p>
+      </li>
+
+      <li>
+        <h2><span class="num">3</span> Full <code>script.sh</code> source</h2>
+        <p>
+          Idempotent bootstrap: apt (root-safe, no sudo when root), libgl/opencv libs,
+          Node 24 + npm, kohya_ss + venv, optional SDXL, clone generator web app,
+          <code>npm install</code>, host UI on <strong>:40001</strong>.
+        </p>
+        <div class="collapse-wrap">
+          <div class="collapse-bar">
+            <span class="collapse-label">script.sh</span>
+            <span class="summary-meta">expand to view · Copy works collapsed</span>
+            <button type="button" class="copy" data-copy="script-sh">Copy</button>
+          </div>
+          <details class="block">
+            <summary>
+              Show / hide full source
+              <span class="summary-meta">kohya + npm + web :40001</span>
+            </summary>
+            <pre id="script-sh">#!/usr/bin/env bash
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+
+KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
+LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
+FORCE_PIP="${FORCE_PIP:-0}"
+DOWNLOAD_SDXL="${DOWNLOAD_SDXL:-0}"
+WEB_DIR="${WEB_DIR:-$HOME/generator}"
+WEB_REPO="${WEB_REPO:-https://github.com/leostelon/generator.git}"
+DATA_DIR="${DATA_DIR:-$HOME/data}"
+DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
+WEB_PORT="${WEB_PORT:-40001}"
+
+need_cmd() { command -v "$1" >/dev/null 2>&1; }
+
+echo "==> GPU check"
+if need_cmd nvidia-smi; then nvidia-smi; else echo "WARN: nvidia-smi not found"; fi
+
+if [[ "$(id -u)" -eq 0 ]]; then APT=(apt-get); else APT=(sudo apt-get); fi
+
+echo "==> apt packages"
+MISSING=()
+for p in sudo vim git python3 python3-venv python3-pip wget ca-certificates python3-tk libgl1 libglib2.0-0 curl; do
+  if ! dpkg -s "$p" >/dev/null 2>&1; then MISSING+=("$p"); fi
+done
+if ((${#MISSING[@]})); then
+  "${APT[@]}" update
+  "${APT[@]}" install -y "${MISSING[@]}"
+fi
+
+if ! need_cmd node || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 24 ? 0 : 1)' 2>/dev/null; then
+  echo "==> install Node.js 24 + npm"
+  curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
+  "${APT[@]}" install -y nodejs
+fi
+
+if [[ ! -d "$KOHYA_DIR/.git" ]]; then
+  echo "==> clone kohya_ss -> $KOHYA_DIR"
+  git clone --recursive https://github.com/bmaltais/kohya_ss.git "$KOHYA_DIR"
+fi
+git -C "$KOHYA_DIR" submodule update --init --recursive
+
+if [[ ! -x "$KOHYA_DIR/venv/bin/python" ]] || [[ "$FORCE_PIP" == "1" ]]; then
+  echo "==> kohya venv + pip deps"
+  python3 -m venv "$KOHYA_DIR/venv"
+  source "$KOHYA_DIR/venv/bin/activate"
+  cd "$KOHYA_DIR"
+  pip install -U pip
+  if [[ -f requirements_linux.txt ]]; then
+    sed -i \
+      -e 's/^tensorboard==.*/tensorboard>=2.16,<2.17/' \
+      -e 's/^tensorflow==.*/tensorflow==2.16.2/' \
+      requirements_linux.txt
+    pip install -r requirements_linux.txt
+  else
+    pip install -r requirements.txt
+  fi
+  deactivate || true
+else
+  echo "==> kohya venv already present (set FORCE_PIP=1 to reinstall)"
+fi
+
+mkdir -p \
+  "$LORA_DIR/models" \
+  "$LORA_DIR/dataset/10_ocrena" \
+  "$LORA_DIR/output"
+
+SDXL="$LORA_DIR/models/sd_xl_base_1.0.safetensors"
+SDXL_URL="https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors"
+if [[ "$DOWNLOAD_SDXL" == "1" ]]; then
+  if [[ -f "$SDXL" ]]; then
+    SIZE="$(stat -c%s "$SDXL" 2>/dev/null || stat -f%z "$SDXL")"
+    if [[ "$SIZE" -gt 6000000000 ]]; then
+      echo "==> SDXL already present ($SIZE bytes)"
+    else
+      echo "==> SDXL incomplete; re-downloading"
+      wget -O "$SDXL" "$SDXL_URL"
+    fi
+  else
+    echo "==> downloading SDXL (~6.5GB)"
+    wget -O "$SDXL" "$SDXL_URL"
+  fi
+else
+  echo "==> skip SDXL (set DOWNLOAD_SDXL=1 to fetch into $SDXL)"
+fi
+
+mkdir -p "$DATA_DIR"/{models/checkpoints,models/loras,datasets,output,cache,meta}
+
+if [[ ! -d "$WEB_DIR/.git" ]]; then
+  echo "==> clone generator -> $WEB_DIR"
+  if ! git clone "$WEB_REPO" "$WEB_DIR"; then
+    echo "WARN: clone failed. Set WEB_REPO to a reachable URL, or scp/rsync the repo to $WEB_DIR"
+  fi
+fi
+
+if [[ -f "$WEB_DIR/package.json" ]]; then
+  echo "==> npm install (monorepo root) + start web on :$WEB_PORT"
+  cd "$WEB_DIR"
+  npm install
+  export DATA_DIR DATA_ROOT PORT="$WEB_PORT" HOSTNAME=0.0.0.0
+  if npm run build --workspace @generator/web; then
+    STANDALONE="$WEB_DIR/apps/web/.next/standalone"
+    mkdir -p "$STANDALONE/apps/web/.next" "$STANDALONE/apps/web/public"
+    cp -a "$WEB_DIR/apps/web/.next/static" "$STANDALONE/apps/web/.next/static"
+    if [[ -d "$WEB_DIR/apps/web/public" ]]; then
+      cp -a "$WEB_DIR/apps/web/public/." "$STANDALONE/apps/web/public/"
+    fi
+    cd "$STANDALONE"
+    nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_ROOT" \
+      node apps/web/server.js >/tmp/generator-web.log 2>&1 &
+  else
+    echo "WARN: build failed; starting next dev instead"
+    cd "$WEB_DIR/apps/web"
+    nohup npx next dev --hostname 0.0.0.0 --port "$WEB_PORT" >/tmp/generator-web.log 2>&1 &
+  fi
+  sleep 2
+  if ! curl -sf "http://127.0.0.1:$WEB_PORT/" >/dev/null; then
+    echo "WARN: web not responding on :$WEB_PORT — see /tmp/generator-web.log"
+    tail -n 40 /tmp/generator-web.log || true
+  else
+    echo "web UI: http://0.0.0.0:$WEB_PORT (log /tmp/generator-web.log)"
+  fi
+else
+  echo "WARN: no package.json under $WEB_DIR — skip web UI (check WEB_REPO clone)"
+fi
+
+echo "==> done"
+echo "    kohya:  source $KOHYA_DIR/venv/bin/activate"
+echo "    data:   $DATA_DIR"
+echo "    lora:   $LORA_DIR"
+echo "    web:    :$WEB_PORT"</pre>
+          </details>
+        </div>
+      </li>
+
+      <li>
+        <h2><span class="num">4</span> Run the script</h2>
+        <div class="inline-cmd">
+          <pre id="cmd-run">chmod +x script.sh &amp;&amp; ./script.sh</pre>
+          <button type="button" class="copy" data-copy="cmd-run">Copy</button>
+        </div>
+        <div class="card">
+          <p>When it finishes you should have:</p>
+          <ul>
+            <li><code>$HOME/kohya_ss</code> + venv</li>
+            <li><code>$HOME/lora_oc/{models,dataset/10_ocrena,output}</code></li>
+            <li>Generator web UI on <code>0.0.0.0:40001</code> (log <code>/tmp/generator-web.log</code>)</li>
+          </ul>
+          <p class="muted">If :40001 refuses connections, restart the standalone server:</p>
+          <div class="inline-cmd">
+            <pre id="cmd-web-restart">cat /tmp/generator-web.log
+WEB_DIR="${WEB_DIR:-$HOME/generator}"
+WEB_PORT="${WEB_PORT:-40001}"
+DATA_DIR="${DATA_DIR:-$HOME/data}"
+STANDALONE="$WEB_DIR/apps/web/.next/standalone"
+mkdir -p "$STANDALONE/apps/web/.next" "$STANDALONE/apps/web/public"
+cp -a "$WEB_DIR/apps/web/.next/static" "$STANDALONE/apps/web/.next/static"
+cd "$STANDALONE"
+nohup env PORT="$WEB_PORT" HOSTNAME=0.0.0.0 DATA_DIR="$DATA_DIR" DATA_ROOT="$DATA_DIR" \
+  node apps/web/server.js >/tmp/generator-web.log 2>&1 &
+sleep 2
+curl -sf "http://127.0.0.1:$WEB_PORT/" &amp;&amp; echo OK || (echo FAIL; tail -n 40 /tmp/generator-web.log)</pre>
+            <button type="button" class="copy" data-copy="cmd-web-restart">Copy</button>
+          </div>
+          <p class="muted" style="margin-bottom:0">Activate training env later with <code>source "$HOME/kohya_ss/venv/bin/activate"</code>.</p>
+        </div>
+      </li>
+
+      <li>
+        <h2><span class="num">5</span> Install &amp; run ComfyUI (port 40000)</h2>
+        <p class="muted">Separate from <code>script.sh</code>. Bind <code>0.0.0.0:40000</code>.</p>
+        <div class="inline-cmd">
+          <pre id="cmd-comfy">cd "$HOME"
+git clone https://github.com/comfyanonymous/ComfyUI.git
+cd ComfyUI
+python3 -m venv venv
+source venv/bin/activate
+pip install -U pip
+pip install -r requirements.txt
+python main.py --listen 0.0.0.0 --port 40000</pre>
+          <button type="button" class="copy" data-copy="cmd-comfy">Copy</button>
+        </div>
+        <p>SSH tunnel tip (from your laptop) when 40000 / 40001 are not public:</p>
+        <div class="inline-cmd">
+          <pre id="cmd-tunnel">ssh -p PORT -L 40001:127.0.0.1:40001 -L 40000:127.0.0.1:40000 root@HOST</pre>
+          <button type="button" class="copy" data-copy="cmd-tunnel">Copy</button>
+        </div>
+        <p class="note">
+          Point Comfy at checkpoints / LoRAs under <code>$HOME/data/models</code> or
+          <code>$HOME/lora_oc</code> (symlink into <code>ComfyUI/models/…</code> as needed).
+        </p>
+      </li>
+    </ol>
+
+    <footer>
+      Single-file guide · no build step · copy buttons use the Clipboard API.
+      Paths assume Ubuntu GPU pod with CUDA drivers already present.
+    </footer>
+  </main>
+
+  <script>
+    (function () {
+      function copyText(id, btn) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        var text = el.textContent;
+        function ok() {
+          var prev = btn.textContent;
+          btn.textContent = "Copied";
+          btn.classList.add("ok");
+          setTimeout(function () {
+            btn.textContent = prev;
+            btn.classList.remove("ok");
+          }, 1400);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(ok).catch(function () {
+            fallback(text, ok);
+          });
+        } else {
+          fallback(text, ok);
+        }
+      }
+
+      function fallback(text, ok) {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          ok();
+        } finally {
+          document.body.removeChild(ta);
+        }
+      }
+
+      document.querySelectorAll("button.copy[data-copy]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          copyText(btn.getAttribute("data-copy"), btn);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>
