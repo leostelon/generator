@@ -265,7 +265,7 @@
     <p class="lede">
       Numbered SSH bootstrap for a Lium-style Ubuntu GPU box: rent a pod, run
       <code>script.sh</code> (kohya + Node + generator web UI on port <strong>40001</strong>), then
-      install ComfyUI on <strong>40000</strong>.
+      and ComfyUI on <strong>40000</strong>.
     </p>
 
     <!-- ── SSH ───────────────────────────────────────────── -->
@@ -342,7 +342,7 @@ CMD ["sleep", "infinity"]</pre>
         <h2><span class="num">3</span> Full <code>script.sh</code> source</h2>
         <p>
           Idempotent bootstrap: apt (root-safe, no sudo when root), libgl/opencv libs,
-          Node 24 + npm, kohya_ss + venv, optional SDXL, clone generator web app,
+          Node 24 + npm, kohya_ss + venv, optional SDXL, ComfyUI on <strong>:40000</strong>, clone generator web app,
           <code>npm install</code>, host UI on <strong>:40001</strong>.
         </p>
         <div class="collapse-wrap">
@@ -354,23 +354,24 @@ CMD ["sleep", "infinity"]</pre>
           <details class="block">
             <summary>
               Show / hide full source
-              <span class="summary-meta">kohya + npm + web :40001</span>
+              <span class="summary-meta">kohya + Comfy :40000 + web :40001</span>
             </summary>
             <pre id="script-sh">#!/usr/bin/env bash
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 
-export KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
-export LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
+KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
+LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
 FORCE_PIP="${FORCE_PIP:-0}"
 DOWNLOAD_SDXL="${DOWNLOAD_SDXL:-0}"
-export WEB_DIR="${WEB_DIR:-$HOME/generator}"
+WEB_DIR="${WEB_DIR:-$HOME/generator}"
 WEB_REPO="${WEB_REPO:-https://github.com/leostelon/generator.git}"
-export DATA_DIR="${DATA_DIR:-$HOME/data}"
-export DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
+DATA_DIR="${DATA_DIR:-$HOME/data}"
+DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
 WEB_PORT="${WEB_PORT:-40001}"
-export COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
+COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
+COMFY_PORT="${COMFY_PORT:-40000}"
 
 need_cmd() { command -v "$1" &gt;/dev/null 2&gt;&amp;1; }
 
@@ -401,13 +402,16 @@ link_comfy_models() {
     printf '%s\n' \
       '# BEGIN generator-managed' \
       'generator:' \
+      '  is_default: true' \
       "  base_path: ${DATA_ROOT}" \
       '  checkpoints: models/checkpoints/' \
-      '  loras: models/loras/' \
+      '  loras: |' \
+      '    models/loras/' \
+      '    output/' \
       '# END generator-managed' \
       &gt; "$comfy/extra_model_paths.yaml"
   }
-  echo "==&gt; linked Comfy models -&gt; $DATA_ROOT/models/checkpoints and loras"
+  echo "==&gt; linked Comfy models -&gt; $DATA_ROOT/models/{checkpoints,loras} + output/"
 }
 
 echo "==&gt; GPU check"
@@ -420,7 +424,7 @@ MISSING=()
 for p in sudo vim git python3 python3-venv python3-pip wget ca-certificates python3-tk libgl1 libglib2.0-0 curl; do
   if ! dpkg -s "$p" &gt;/dev/null 2&gt;&amp;1; then MISSING+=("$p"); fi
 done
-if [[ ${#MISSING[@]} -gt 0 ]]; then
+if ((${#MISSING[@]})); then
   "${APT[@]}" update
   "${APT[@]}" install -y "${MISSING[@]}"
 fi
@@ -444,7 +448,10 @@ if [[ ! -x "$KOHYA_DIR/venv/bin/python" ]] || [[ "$FORCE_PIP" == "1" ]]; then
   cd "$KOHYA_DIR"
   pip install -U pip
   if [[ -f requirements_linux.txt ]]; then
-    sed -i -e 's/^tensorboard==.*/tensorboard&gt;=2.16,&lt;2.17/' -e 's/^tensorflow==.*/tensorflow==2.16.2/' requirements_linux.txt
+    sed -i \
+      -e 's/^tensorboard==.*/tensorboard&gt;=2.16,&lt;2.17/' \
+      -e 's/^tensorflow==.*/tensorflow==2.16.2/' \
+      requirements_linux.txt
     pip install -r requirements_linux.txt
   else
     pip install -r requirements.txt
@@ -479,7 +486,41 @@ else
 fi
 
 mkdir -p "$DATA_DIR"/{models/checkpoints,models/loras,datasets,output,cache,meta}
+
+if [[ ! -d "$COMFYUI_DIR/.git" ]]; then
+  echo "==&gt; clone ComfyUI -&gt; $COMFYUI_DIR"
+  git clone https://github.com/comfyanonymous/ComfyUI.git "$COMFYUI_DIR"
+fi
+
+if [[ ! -x "$COMFYUI_DIR/venv/bin/python" ]] || [[ "$FORCE_PIP" == "1" ]]; then
+  echo "==&gt; ComfyUI venv + pip deps"
+  python3 -m venv "$COMFYUI_DIR/venv"
+  source "$COMFYUI_DIR/venv/bin/activate"
+  cd "$COMFYUI_DIR"
+  pip install -U pip
+  pip install -r requirements.txt
+  deactivate || true
+else
+  echo "==&gt; ComfyUI venv already present (set FORCE_PIP=1 to reinstall)"
+fi
+
 link_comfy_models "$COMFYUI_DIR"
+
+if curl -sf "http://127.0.0.1:$COMFY_PORT/" &gt;/dev/null 2&gt;&amp;1; then
+  echo "==&gt; ComfyUI already responding on :$COMFY_PORT"
+else
+  echo "==&gt; start ComfyUI on :$COMFY_PORT"
+  cd "$COMFYUI_DIR"
+  nohup "$COMFYUI_DIR/venv/bin/python" main.py --listen 0.0.0.0 --port "$COMFY_PORT" \
+    &gt;/tmp/comfyui.log 2&gt;&amp;1 &amp;
+  sleep 3
+  if curl -sf "http://127.0.0.1:$COMFY_PORT/" &gt;/dev/null 2&gt;&amp;1; then
+    echo "ComfyUI: http://0.0.0.0:$COMFY_PORT (log /tmp/comfyui.log)"
+  else
+    echo "WARN: ComfyUI not responding on :$COMFY_PORT — see /tmp/comfyui.log"
+    tail -n 40 /tmp/comfyui.log || true
+  fi
+fi
 
 if [[ ! -d "$WEB_DIR/.git" ]]; then
   echo "==&gt; clone generator -&gt; $WEB_DIR"
@@ -524,8 +565,9 @@ echo "==&gt; done"
 echo "    kohya:  source $KOHYA_DIR/venv/bin/activate"
 echo "    data:   $DATA_DIR"
 echo "    lora:   $LORA_DIR"
-echo "    comfy:  $COMFYUI_DIR"
-echo "    web:    :$WEB_PORT"</pre>
+echo "    comfy:  :$COMFY_PORT ($COMFYUI_DIR, log /tmp/comfyui.log)"
+echo "    web:    :$WEB_PORT"
+</pre>
           </details>
         </div>
       </li>
@@ -539,37 +581,18 @@ echo "    web:    :$WEB_PORT"</pre>
       </li>
 
       <li>
-        <h2><span class="num">5</span> Install &amp; run ComfyUI (port 40000)</h2>
-        <p class="muted">Separate from <code>script.sh</code>. Bind <code>0.0.0.0:40000</code>.</p>
-        <div class="inline-cmd">
-          <pre id="cmd-comfy">cd "$HOME"
-git clone https://github.com/comfyanonymous/ComfyUI.git
-cd ComfyUI
-python3 -m venv venv
-source venv/bin/activate
-pip install -U pip
-pip install -r requirements.txt
-DATA_ROOT="${DATA_ROOT:-$HOME/data}"
-COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
-mkdir -p "$DATA_ROOT/models/checkpoints" "$DATA_ROOT/models/loras" "$COMFYUI_DIR/models"
-rm -rf "$COMFYUI_DIR/models/checkpoints" "$COMFYUI_DIR/models/loras"
-ln -sfn "$DATA_ROOT/models/checkpoints" "$COMFYUI_DIR/models/checkpoints"
-ln -sfn "$DATA_ROOT/models/loras" "$COMFYUI_DIR/models/loras"
-python main.py --listen 0.0.0.0 --port 40000</pre>
-          <button type="button" class="copy" data-copy="cmd-comfy">Copy</button>
-        </div>
-        <p>SSH tunnel tip (from your laptop) when 40000 / 40001 are not public:</p>
+        <h2><span class="num">5</span> Ports &amp; tunnel (optional)</h2>
+        <p class="muted">
+          <code>script.sh</code> already installs and starts ComfyUI on
+          <code>:40000</code> (and the web UI on <code>:40001</code>), with
+          <code>$DATA_ROOT/models/{checkpoints,loras}</code> linked into
+          <code>$COMFYUI_DIR/models/…</code>. Use a tunnel only if those ports
+          are not public.
+        </p>
         <div class="inline-cmd">
           <pre id="cmd-tunnel">ssh -p PORT -L 40001:127.0.0.1:40001 -L 40000:127.0.0.1:40000 root@HOST</pre>
           <button type="button" class="copy" data-copy="cmd-tunnel">Copy</button>
         </div>
-        <p class="note">
-          Downloads go to <code>$DATA_ROOT/models/{checkpoints,loras}</code>.
-          <code>script.sh</code> / the web app symlink those into
-          <code>$COMFYUI_DIR/models/…</code> and write
-          <code>extra_model_paths.yaml</code>. Restart Comfy (or Refresh) after
-          the first link if a model was already downloaded.
-        </p>
       </li>
     </ol>
 

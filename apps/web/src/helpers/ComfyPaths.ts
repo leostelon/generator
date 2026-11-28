@@ -22,6 +22,7 @@ const GENERATOR_BLOCK_END = '# END generator-managed'
 /**
  * Point ComfyUI at DATA_ROOT models via extra_model_paths.yaml and by
  * replacing Comfy's checkpoints/loras dirs with symlinks into DATA_ROOT.
+ * Also registers output/ so trained LoRAs show up without a copy step.
  */
 export async function syncComfyModelPaths(): Promise<void> {
   const comfyDir = await resolveComfyDir()
@@ -31,28 +32,26 @@ export async function syncComfyModelPaths(): Promise<void> {
 
   const checkpoints = joinUnder(DATA_ROOT, 'models', 'checkpoints')
   const loras = joinUnder(DATA_ROOT, 'models', 'loras')
+  const output = joinUnder(DATA_ROOT, 'output')
   await mkdir(checkpoints, { recursive: true })
   await mkdir(loras, { recursive: true })
+  await mkdir(output, { recursive: true })
 
   await Promise.all([
-    replaceDirWithSymlink({
-      target: checkpoints,
-      link: join(/* turbopackIgnore: true */ comfyDir, 'models', 'checkpoints'),
-    }),
-    replaceDirWithSymlink({
-      target: loras,
-      link: join(/* turbopackIgnore: true */ comfyDir, 'models', 'loras'),
-    }),
+    replaceDirWithSymlink(
+      checkpoints,
+      join(/* turbopackIgnore: true */ comfyDir, 'models', 'checkpoints'),
+    ),
+    replaceDirWithSymlink(
+      loras,
+      join(/* turbopackIgnore: true */ comfyDir, 'models', 'loras'),
+    ),
     writeExtraModelPaths(comfyDir),
   ])
 }
 
 async function resolveComfyDir(): Promise<string | null> {
-  const candidates = [
-    COMFYUI_DIR,
-    process.env.COMFYUI_DIR ? resolve(process.env.COMFYUI_DIR) : null,
-    resolve(homedir(), 'ComfyUI'),
-  ]
+  const candidates = [COMFYUI_DIR, resolve(homedir(), 'ComfyUI')]
   for (const candidate of candidates) {
     if (!candidate) {
       continue
@@ -72,17 +71,21 @@ async function writeExtraModelPaths(comfyDir: string): Promise<void> {
     /* turbopackIgnore: true */ comfyDir,
     'extra_model_paths.yaml',
   )
+  // Multiline loras: installed Library LoRAs + train Outputs folder.
   const block = [
     GENERATOR_BLOCK_START,
     'generator:',
+    '  is_default: true',
     `  base_path: ${yamlString(DATA_ROOT)}`,
     '  checkpoints: models/checkpoints/',
-    '  loras: models/loras/',
+    '  loras: |',
+    '    models/loras/',
+    '    output/',
     GENERATOR_BLOCK_END,
     '',
   ].join('\n')
 
-  let existing = ''
+  let existing: string
   try {
     existing = await readFile(configPath, 'utf8')
   } catch {
@@ -95,13 +98,10 @@ async function writeExtraModelPaths(comfyDir: string): Promise<void> {
   }
 }
 
-async function replaceDirWithSymlink({
-  target,
-  link,
-}: {
-  target: string
-  link: string
-}): Promise<void> {
+async function replaceDirWithSymlink(
+  target: string,
+  link: string,
+): Promise<void> {
   await mkdir(dirname(link), { recursive: true })
 
   try {
@@ -109,7 +109,7 @@ async function replaceDirWithSymlink({
     if (stats.isSymbolicLink()) {
       await rm(link, { force: true })
     } else if (stats.isDirectory()) {
-      await mergeDirectoryIntoTarget({ source: link, target })
+      await mergeDirectoryIntoTarget(link, target)
       await rm(link, { recursive: true, force: true })
     } else {
       await rm(link, { force: true })
@@ -121,13 +121,10 @@ async function replaceDirWithSymlink({
   await symlink(target, link)
 }
 
-async function mergeDirectoryIntoTarget({
-  source,
-  target,
-}: {
-  source: string
-  target: string
-}): Promise<void> {
+async function mergeDirectoryIntoTarget(
+  source: string,
+  target: string,
+): Promise<void> {
   await mkdir(target, { recursive: true })
   const entries = await readdir(source)
   for (const entry of entries) {

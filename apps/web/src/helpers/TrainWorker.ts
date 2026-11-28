@@ -1,7 +1,15 @@
 import 'server-only'
 
 import { spawn, type ChildProcess } from 'node:child_process'
-import { access, mkdir, rm, symlink } from 'node:fs/promises'
+import {
+  access,
+  copyFile,
+  link,
+  mkdir,
+  readdir,
+  rm,
+  symlink,
+} from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
@@ -28,8 +36,9 @@ import {
   resolveKohyaTrainScript,
 } from '@/config/Env'
 import { getDataset } from '@/helpers/Datasets'
-import { ensureDataLayout, joinUnder } from '@/helpers/DataRoot'
-import { getModel } from '@/helpers/Models'
+import { syncComfyModelPaths } from '@/helpers/ComfyPaths'
+import { ensureDataLayout, getDataPaths, joinUnder } from '@/helpers/DataRoot'
+import { getModel, registerInstalledFile } from '@/helpers/Models'
 
 type TrainBase = 'sdxl' | 'sd15'
 
@@ -259,6 +268,7 @@ class TrainWorker {
           job.status = 'completed'
           job.error = null
           this.appendLog(job, 'Training completed')
+          void this.publishOutputToLoras(job)
         } else {
           job.status = 'failed'
           job.error = `Training exited with code ${code ?? 'unknown'}`
@@ -365,6 +375,59 @@ class TrainWorker {
       await rm(job.stageDir, { recursive: true, force: true })
     } catch {
       // ignore
+    }
+  }
+
+  private async publishOutputToLoras(job: InternalJob): Promise<void> {
+    try {
+      const paths = getDataPaths()
+      await mkdir(paths.loras, { recursive: true })
+      const entries = await readdir(job.outputDir)
+      const matches = entries
+        .filter(
+          (entry): boolean =>
+            entry.startsWith(job.outputName) &&
+            entry.toLowerCase().endsWith('.safetensors'),
+        )
+        .sort()
+      const preferred =
+        matches.find(
+          (entry): boolean => entry === `${job.outputName}.safetensors`,
+        ) ?? matches[matches.length - 1]
+      if (!preferred) {
+        this.appendLog(
+          job,
+          'No .safetensors output found to publish into models/loras',
+        )
+        return
+      }
+
+      const sourcePath = joinUnder(job.outputDir, preferred)
+      const destPath = joinUnder(paths.loras, preferred)
+      try {
+        await rm(destPath, { force: true })
+      } catch {
+        // ignore
+      }
+      try {
+        await link(sourcePath, destPath)
+      } catch {
+        await copyFile(sourcePath, destPath)
+      }
+
+      await registerInstalledFile({
+        kind: 'lora',
+        absolutePath: destPath,
+        sourceUrl: null,
+        displayName: job.outputName,
+        replaceModelId: null,
+      })
+      await syncComfyModelPaths()
+      this.appendLog(job, `Published LoRA → ${destPath}`)
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to publish LoRA'
+      this.appendLog(job, `WARN: ${message}`)
     }
   }
 
