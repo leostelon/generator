@@ -1,0 +1,26 @@
+{
+  "name": "@generator/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./schema": {
+      "types": "./schema/Index.ts",
+      "default": "./schema/Index.ts"
+    },
+    "./utils": {
+      "types": "./utils/src/Index.ts",
+      "default": "./utils/src/Index.ts"
+    },
+    "./constants": {
+      "types": "./constants/src/Index.ts",
+      "default": "./constants/src/Index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}
