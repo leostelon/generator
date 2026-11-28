@@ -26,15 +26,17 @@ export const COMFYUI_DIR = process.env.COMFYUI_DIR
   : null
 
 /**
- * kohya_ss install root (venv + train scripts).
- * Prefers KOHYA_DIR, then $HOME/kohya_ss, then /opt/kohya_ss if present.
- * Default when nothing is installed: $HOME/kohya_ss.
+ * kohya_ss install root (venv + sd-scripts).
+ * Prefers KOHYA_DIR env, else $HOME/kohya_ss (script.sh / Lium pods).
+ * Docker images should set KOHYA_DIR explicitly (e.g. /opt/kohya_ss).
  */
 export const KOHYA_DIR = resolveKohyaDir()
 
 export const KOHYA_VENV_BIN = join(KOHYA_DIR, 'venv', 'bin')
 export const KOHYA_ACCELERATE = join(KOHYA_VENV_BIN, 'accelerate')
 export const KOHYA_PYTHON = join(KOHYA_VENV_BIN, 'python')
+/** Train scripts live under sd-scripts/ in current kohya_ss layouts. */
+export const KOHYA_SD_SCRIPTS = join(KOHYA_DIR, 'sd-scripts')
 
 /** Env for spawned kohya / accelerate child processes. */
 export function kohyaProcessEnv(): NodeJS.ProcessEnv {
@@ -46,6 +48,17 @@ export function kohyaProcessEnv(): NodeJS.ProcessEnv {
   }
 }
 
+/**
+ * Resolve a kohya train script. Prefers sd-scripts/, falls back to KOHYA_DIR root.
+ */
+export function resolveKohyaTrainScript(scriptName: string): string {
+  const nested = join(KOHYA_SD_SCRIPTS, scriptName)
+  if (existsSync(nested)) {
+    return nested
+  }
+  return join(KOHYA_DIR, scriptName)
+}
+
 function homeDir(): string {
   return process.env.HOME ?? homedir()
 }
@@ -54,21 +67,5 @@ function resolveKohyaDir(): string {
   if (process.env.KOHYA_DIR) {
     return resolve(process.env.KOHYA_DIR)
   }
-  const homeCandidate = resolve(homeDir(), 'kohya_ss')
-  const optCandidate = resolve('/opt/kohya_ss')
-  if (isKohyaInstall(homeCandidate)) {
-    return homeCandidate
-  }
-  if (isKohyaInstall(optCandidate)) {
-    return optCandidate
-  }
-  return homeCandidate
-}
-
-function isKohyaInstall(root: string): boolean {
-  return (
-    existsSync(join(root, 'sdxl_train_network.py')) ||
-    existsSync(join(root, 'train_network.py')) ||
-    existsSync(join(root, 'venv', 'bin', 'accelerate'))
-  )
+  return resolve(homeDir(), 'kohya_ss')
 }

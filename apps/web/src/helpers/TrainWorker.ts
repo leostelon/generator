@@ -2,7 +2,7 @@ import 'server-only'
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { access, mkdir, rm, symlink } from 'node:fs/promises'
-import { basename, join } from 'node:path'
+import { basename, dirname } from 'node:path'
 import { createInterface } from 'node:readline'
 import { randomUUID } from 'node:crypto'
 import {
@@ -21,7 +21,12 @@ import type {
   TrainLogEvent,
   TrainStatus,
 } from '@generator/shared/schema'
-import { KOHYA_ACCELERATE, KOHYA_DIR, kohyaProcessEnv } from '@/config/Env'
+import {
+  KOHYA_ACCELERATE,
+  KOHYA_DIR,
+  kohyaProcessEnv,
+  resolveKohyaTrainScript,
+} from '@/config/Env'
 import { getDataset } from '@/helpers/Datasets'
 import { ensureDataLayout, joinUnder } from '@/helpers/DataRoot'
 import { getModel } from '@/helpers/Models'
@@ -115,8 +120,10 @@ class TrainWorker {
     })
     const scriptName =
       base === 'sdxl' ? 'sdxl_train_network.py' : 'train_network.py'
-    const scriptPath = join(KOHYA_DIR, scriptName)
+    const scriptPath = resolveKohyaTrainScript(scriptName)
     const accelerateBin = KOHYA_ACCELERATE
+    // networks.lora resolves relative to the script dir (sd-scripts/ or root)
+    const trainCwd = dirname(scriptPath)
 
     await assertReadable(accelerateBin, 'accelerate binary')
     await assertReadable(scriptPath, scriptName)
@@ -155,7 +162,9 @@ class TrainWorker {
     }
     this.current = job
     this.appendLog(job, `KOHYA_DIR=${KOHYA_DIR}`)
-    this.appendLog(job, `Base ${base} → ${scriptName}`)
+    this.appendLog(job, `accelerate=${accelerateBin}`)
+    this.appendLog(job, `Base ${base} → ${scriptPath}`)
+    this.appendLog(job, `cwd=${trainCwd}`)
     this.appendLog(job, `Staging dataset → ${stageLink}`)
     this.emitStatus(job)
 
@@ -196,7 +205,7 @@ class TrainWorker {
     try {
       const childEnv = kohyaProcessEnv()
       const child = spawn(accelerateBin, args, {
-        cwd: KOHYA_DIR,
+        cwd: trainCwd,
         env: childEnv,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
