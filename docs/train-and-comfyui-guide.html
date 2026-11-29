@@ -264,8 +264,8 @@
     <h1>Train + ComfyUI on a GPU pod</h1>
     <p class="lede">
       Numbered SSH bootstrap for a Lium-style Ubuntu GPU box: rent a pod, run
-      <code>script.sh</code> (kohya + Node + generator web UI on port <strong>40001</strong>), then
-      and ComfyUI on <strong>40000</strong>.
+      <code>./script.sh &lt;web_port&gt; &lt;comfy_port&gt;</code> (kohya + Node + generator web UI,
+      then ComfyUI on the ports you pass).
     </p>
 
     <!-- ── SSH ───────────────────────────────────────────── -->
@@ -282,7 +282,8 @@
     <p>
       Lium builds a pasted <strong>Dockerfile</strong> (not shell). Use the block
       below, or pick template <code>PyTorch, CUDA 12 · Ubuntu 22.04</code>.
-      Expose ports <code>22</code>, <code>40001</code> (web), <code>40000</code> (ComfyUI) and add your SSH key above.
+      Expose ports <code>22</code> plus whichever web/Comfy ports you will pass to
+      <code>script.sh</code> (e.g. <code>40000</code> web, <code>40001</code> ComfyUI) and add your SSH key above.
     </p>
 
     <ol class="rent-steps">
@@ -342,8 +343,8 @@ CMD ["sleep", "infinity"]</pre>
         <h2><span class="num">3</span> Full <code>script.sh</code> source</h2>
         <p>
           Idempotent bootstrap: apt (root-safe, no sudo when root), libgl/opencv libs,
-          Node 24 + npm, kohya_ss + venv, optional SDXL, ComfyUI on <strong>:40000</strong>, clone generator web app,
-          <code>npm install</code>, host UI on <strong>:40001</strong>.
+          Node 24 + npm, kohya_ss + venv, optional SDXL, ComfyUI + web on the ports passed as
+          <code>./script.sh &lt;web_port&gt; &lt;comfy_port&gt;</code>.
         </p>
         <div class="collapse-wrap">
           <div class="collapse-bar">
@@ -354,12 +355,31 @@ CMD ["sleep", "infinity"]</pre>
           <details class="block">
             <summary>
               Show / hide full source
-              <span class="summary-meta">kohya + Comfy :40000 + web :40001</span>
+              <span class="summary-meta">kohya + ./script.sh WEB_PORT COMFY_PORT</span>
             </summary>
             <pre id="script-sh">#!/usr/bin/env bash
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
+
+usage() {
+  echo "Usage: $0 &lt;web_port&gt; &lt;comfy_port&gt;"
+  echo "  Example: $0 40000 40001"
+  echo "  web_port   generator UI listen port"
+  echo "  comfy_port ComfyUI listen port"
+  exit 1
+}
+
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  usage
+fi
+if [[ $# -lt 2 ]]; then
+  usage
+fi
+if ! [[ "$1" =~ ^[0-9]+$ && "$2" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: ports must be integers"
+  usage
+fi
 
 KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
 LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
@@ -369,9 +389,9 @@ WEB_DIR="${WEB_DIR:-$HOME/generator}"
 WEB_REPO="${WEB_REPO:-https://github.com/leostelon/generator.git}"
 DATA_DIR="${DATA_DIR:-$HOME/data}"
 DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
-WEB_PORT="${WEB_PORT:-40001}"
+WEB_PORT="$1"
 COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
-COMFY_PORT="${COMFY_PORT:-40000}"
+COMFY_PORT="$2"
 
 need_cmd() { command -v "$1" &gt;/dev/null 2&gt;&amp;1; }
 
@@ -575,22 +595,22 @@ echo "    web:    :$WEB_PORT"
       <li>
         <h2><span class="num">4</span> Run the script</h2>
         <div class="inline-cmd">
-          <pre id="cmd-run">chmod +x script.sh &amp;&amp; ./script.sh</pre>
+          <pre id="cmd-run">chmod +x script.sh &amp;&amp; ./script.sh 40000 40001</pre>
           <button type="button" class="copy" data-copy="cmd-run">Copy</button>
         </div>
+        <p class="note">Args: <code>&lt;web_port&gt; &lt;comfy_port&gt;</code>. Example binds UI to <code>:40000</code> and ComfyUI to <code>:40001</code>.</p>
       </li>
 
       <li>
         <h2><span class="num">5</span> Ports &amp; tunnel (optional)</h2>
         <p class="muted">
-          <code>script.sh</code> already installs and starts ComfyUI on
-          <code>:40000</code> (and the web UI on <code>:40001</code>), with
-          <code>$DATA_ROOT/models/{checkpoints,loras}</code> linked into
+          <code>./script.sh &lt;web_port&gt; &lt;comfy_port&gt;</code> starts the web UI and ComfyUI on
+          those ports, with <code>$DATA_ROOT/models/{checkpoints,loras}</code> linked into
           <code>$COMFYUI_DIR/models/…</code>. Use a tunnel only if those ports
-          are not public.
+          are not public (match the ports you passed).
         </p>
         <div class="inline-cmd">
-          <pre id="cmd-tunnel">ssh -p PORT -L 40001:127.0.0.1:40001 -L 40000:127.0.0.1:40000 root@HOST</pre>
+          <pre id="cmd-tunnel">ssh -p PORT -L 40000:127.0.0.1:40000 -L 40001:127.0.0.1:40001 root@HOST</pre>
           <button type="button" class="copy" data-copy="cmd-tunnel">Copy</button>
         </div>
       </li>
