@@ -16,6 +16,17 @@ export type ButtonProps = ComponentPropsWithRef<'button'> &
 export type ButtonLinkProps = ComponentPropsWithRef<typeof Link> &
   ActionStyleProps
 
+export type ButtonAnchorProps = ComponentPropsWithRef<'a'> & ActionStyleProps
+
+function actionClassName({
+  className,
+  variant,
+  size,
+  fullWidth,
+}: ActionStyleProps & { className?: string }): string {
+  return [styles.action, className].filter(Boolean).join(' ')
+}
+
 export function Button({
   children,
   className,
@@ -31,7 +42,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={[styles.action, className].filter(Boolean).join(' ')}
+      className={actionClassName({ className, variant, size, fullWidth })}
       data-variant={variant}
       data-size={size}
       data-full-width={fullWidth || undefined}
@@ -56,12 +67,34 @@ export function ButtonLink({
   return (
     <Link
       {...props}
-      className={[styles.action, className].filter(Boolean).join(' ')}
+      className={actionClassName({ className, variant, size, fullWidth })}
       data-variant={variant}
       data-size={size}
       data-full-width={fullWidth || undefined}
     >
       {children}
     </Link>
+  )
+}
+
+/** Plain <a> for downloads / non-App-Router URLs (avoids Next Link prefetch). */
+export function ButtonAnchor({
+  children,
+  className,
+  variant = 'primary',
+  size = 'medium',
+  fullWidth = false,
+  ...props
+}: ButtonAnchorProps): ReactElement {
+  return (
+    <a
+      {...props}
+      className={actionClassName({ className, variant, size, fullWidth })}
+      data-variant={variant}
+      data-size={size}
+      data-full-width={fullWidth || undefined}
+    >
+      {children}
+    </a>
   )
 }

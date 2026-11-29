@@ -9,7 +9,7 @@ import {
   type List,
   type Model,
 } from '@generator/shared/schema'
-import { Button, ButtonLink } from '@/components/ui/Button'
+import { Button, ButtonAnchor, ButtonLink } from '@/components/ui/Button'
 import { formatBytes } from '@/utils/FormatBytes'
 import styles from './LibraryView.module.css'
 
@@ -286,13 +286,13 @@ function ModelRows({
               >
                 View
               </ButtonLink>
-              <ButtonLink
+              <ButtonAnchor
                 href={`/api/models/${model.id}/file`}
                 variant='ghost'
                 size='small'
               >
                 Download
-              </ButtonLink>
+              </ButtonAnchor>
               <Button
                 variant='ghost'
                 size='small'
