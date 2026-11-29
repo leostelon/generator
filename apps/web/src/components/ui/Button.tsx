@@ -18,12 +18,7 @@ export type ButtonLinkProps = ComponentPropsWithRef<typeof Link> &
 
 export type ButtonAnchorProps = ComponentPropsWithRef<'a'> & ActionStyleProps
 
-function actionClassName({
-  className,
-  variant,
-  size,
-  fullWidth,
-}: ActionStyleProps & { className?: string }): string {
+function actionClassName(className?: string): string {
   return [styles.action, className].filter(Boolean).join(' ')
 }
 
@@ -42,7 +37,7 @@ export function Button({
   return (
     <button
       {...props}
-      className={actionClassName({ className, variant, size, fullWidth })}
+      className={actionClassName(className)}
       data-variant={variant}
       data-size={size}
       data-full-width={fullWidth || undefined}
@@ -67,7 +62,7 @@ export function ButtonLink({
   return (
     <Link
       {...props}
-      className={actionClassName({ className, variant, size, fullWidth })}
+      className={actionClassName(className)}
       data-variant={variant}
       data-size={size}
       data-full-width={fullWidth || undefined}
@@ -89,7 +84,7 @@ export function ButtonAnchor({
   return (
     <a
       {...props}
-      className={actionClassName({ className, variant, size, fullWidth })}
+      className={actionClassName(className)}
       data-variant={variant}
       data-size={size}
       data-full-width={fullWidth || undefined}
