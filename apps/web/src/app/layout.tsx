@@ -9,6 +9,10 @@ import '@/theme/Foundation.css'
 export const metadata: Metadata = {
   title: 'generator — model shelf',
   description: 'Download and manage SDXL checkpoints and LoRAs on this GPU box.',
+  icons: {
+    icon: [{ url: '/favicon.svg', type: 'image/svg+xml' }],
+    shortcut: '/favicon.svg',
+  },
 }
 
 export const viewport: Viewport = {
