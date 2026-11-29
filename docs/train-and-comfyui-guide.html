@@ -265,7 +265,7 @@
     <p class="lede">
       Numbered SSH bootstrap for a Lium-style Ubuntu GPU box: rent a pod, run
       <code>./script.sh &lt;web_port&gt; &lt;comfy_port&gt;</code> to start.
-      Later: refresh the UI, restart Comfy, or migrate installs onto the Base volume.
+      Later: refresh the UI or restart ComfyUI.
     </p>
 
     <!-- ── SSH ───────────────────────────────────────────── -->
@@ -344,8 +344,8 @@ CMD ["sleep", "infinity"]</pre>
         <p>
           Idempotent bootstrap: apt (root-safe, no sudo when root), libgl/opencv libs,
           Node 24 + npm, kohya_ss + venv, ComfyUI + web.
-          Commands: <code>./script.sh &lt;web_port&gt; &lt;comfy_port&gt;</code>,
-          <code>./script.sh refresh web</code>, or <code>./script.sh migrate</code> (onto Base volume).
+          Commands: <code>./script.sh &lt;web_port&gt; &lt;comfy_port&gt;</code> or
+          <code>./script.sh refresh web</code>.
         </p>
         <div class="collapse-wrap">
           <div class="collapse-bar">
@@ -363,30 +363,29 @@ set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
 
-# Lium "Base" volume mounts at /mnt (s3fs). Persist script downloads there so a
-# new GPU pod can reattach Base and skip re-cloning / re-pip.
-BASE_VOLUME="${BASE_VOLUME:-/mnt/Base}"
-
+KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
+LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
 FORCE_PIP="${FORCE_PIP:-0}"
+WEB_DIR="${WEB_DIR:-$HOME/generator}"
 WEB_REPO="${WEB_REPO:-https://github.com/leostelon/generator.git}"
+DATA_DIR="${DATA_DIR:-$HOME/data}"
+DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
+COMFYUI_DIR="${COMFYUI_DIR:-$HOME/ComfyUI}"
+PORTS_FILE="${PORTS_FILE:-$HOME/.generator-ports}"
 
 usage() {
   cat &lt;&lt;EOF
 Usage:
-  \$0 &lt;web_port&gt; &lt;comfy_port&gt;     Bootstrap / start web + ComfyUI
-  \$0 refresh web [web_port]      git pull, rebuild, restart web UI
-  \$0 refresh comfy [comfy_port]  restart ComfyUI
-  \$0 migrate                     Move existing \$HOME installs onto Base volume
-  \$0 -h | --help
-
-Persisted on Base volume (${BASE_VOLUME}) when available:
-  ComfyUI, kohya_ss, generator, lora_oc, .generator-ports
-  (data/models stay on local disk — not copied to Base)
+  $0 &lt;web_port&gt; &lt;comfy_port&gt;     Bootstrap / start web + ComfyUI
+  $0 refresh web [web_port]      git pull, rebuild, restart web UI
+  $0 refresh comfy [comfy_port]  restart ComfyUI
+  $0 -h | --help
 
 Examples:
-  \$0 40000 40001
-  \$0 refresh web
-  \$0 migrate
+  $0 40000 40001
+  $0 refresh web
+  $0 refresh web 40000
+  $0 refresh comfy 40001
 EOF
   exit 1
 }
@@ -402,78 +401,19 @@ require_port() {
   fi
 }
 
-base_volume_ready() {
-  mkdir -p "$BASE_VOLUME" 2&gt;/dev/null || return 1
-  touch "$BASE_VOLUME/.generator-write-test" 2&gt;/dev/null || return 1
-  rm -f "$BASE_VOLUME/.generator-write-test"
-  return 0
-}
-
-# Resolve paths: prefer Base volume, keep $HOME/&lt;name&gt; as a symlink for habit.
-init_paths() {
-  if base_volume_ready; then
-    ROOT="$BASE_VOLUME"
-    echo "==&gt; using Base volume: $BASE_VOLUME"
-  else
-    ROOT="$HOME"
-    echo "==&gt; Base volume not ready ($BASE_VOLUME); using $HOME"
-  fi
-
-  KOHYA_DIR="${KOHYA_DIR:-$ROOT/kohya_ss}"
-  LORA_DIR="${LORA_DIR:-$ROOT/lora_oc}"
-  WEB_DIR="${WEB_DIR:-$ROOT/generator}"
-  # Models/datasets stay on the fast local disk, not s3fs Base.
-  DATA_DIR="${DATA_DIR:-$HOME/data}"
-  DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
-  COMFYUI_DIR="${COMFYUI_DIR:-$ROOT/ComfyUI}"
-  PORTS_FILE="${PORTS_FILE:-$ROOT/.generator-ports}"
-
-  if [[ "$ROOT" == "$BASE_VOLUME" ]]; then
-    link_home_alias "$KOHYA_DIR" "$HOME/kohya_ss"
-    link_home_alias "$LORA_DIR" "$HOME/lora_oc"
-    link_home_alias "$WEB_DIR" "$HOME/generator"
-    link_home_alias "$COMFYUI_DIR" "$HOME/ComfyUI"
-    if [[ -f "$PORTS_FILE" ]]; then
-      ln -sfn "$PORTS_FILE" "$HOME/.generator-ports"
-    fi
-  fi
-}
-
-link_home_alias() {
-  local target="$1"
-  local link="$2"
-  mkdir -p "$target"
-  if [[ -L "$link" ]]; then
-    ln -sfn "$target" "$link"
-    return 0
-  fi
-  if [[ -e "$link" &amp;&amp; "$link" != "$target" ]]; then
-    # Real directory still on $HOME — leave it; migrate command moves it.
-    return 0
-  fi
-  ln -sfn "$target" "$link"
-}
-
 save_ports() {
   local web_port="$1"
   local comfy_port="$2"
-  mkdir -p "$(dirname "$PORTS_FILE")"
   cat &gt;"$PORTS_FILE" &lt;&lt;EOF
 WEB_PORT=$web_port
 COMFY_PORT=$comfy_port
 EOF
-  if [[ "$ROOT" == "$BASE_VOLUME" ]]; then
-    ln -sfn "$PORTS_FILE" "$HOME/.generator-ports"
-  fi
 }
 
 load_ports() {
   if [[ -f "$PORTS_FILE" ]]; then
     # shellcheck disable=SC1090
     source "$PORTS_FILE"
-  elif [[ -f "$HOME/.generator-ports" ]]; then
-    # shellcheck disable=SC1090
-    source "$HOME/.generator-ports"
   fi
 }
 
@@ -581,83 +521,11 @@ link_comfy_models() {
   echo "==&gt; linked Comfy models -&gt; $DATA_ROOT/models/{checkpoints,loras} + output/"
 }
 
-migrate_one() {
-  local name="$1"
-  local src="$HOME/$name"
-  local dest="$BASE_VOLUME/$name"
-
-  if [[ -L "$src" ]]; then
-    local current
-    current="$(readlink -f "$src" || true)"
-    if [[ "$current" == "$(readlink -f "$dest" 2&gt;/dev/null || true)" ]]; then
-      echo "==&gt; $name already on Base"
-      return 0
-    fi
-  fi
-
-  mkdir -p "$BASE_VOLUME"
-
-  if [[ -d "$dest" &amp;&amp; ! -e "$src" ]]; then
-    echo "==&gt; $name present on Base only — linking into \$HOME"
-    ln -sfn "$dest" "$src"
-    return 0
-  fi
-
-  if [[ ! -e "$src" ]]; then
-    echo "==&gt; $name missing on \$HOME — creating on Base"
-    mkdir -p "$dest"
-    ln -sfn "$dest" "$src"
-    return 0
-  fi
-
-  if [[ -L "$src" ]]; then
-    echo "==&gt; $name is already a symlink ($(readlink "$src"))"
-    return 0
-  fi
-
-  echo "==&gt; migrating $name -&gt; $dest (s3fs; may take a while)"
-  mkdir -p "$dest"
-  if need_cmd rsync; then
-    rsync -a --info=progress2 "$src"/ "$dest"/
-  else
-    cp -a "$src"/. "$dest"/
-  fi
-  local bak="$src.bak.$(date +%s)"
-  mv "$src" "$bak"
-  ln -sfn "$dest" "$src"
-  echo "==&gt; migrated $name (backup at $bak)"
-}
-
-cmd_migrate() {
-  if ! base_volume_ready; then
-    echo "ERROR: Base volume not writable at $BASE_VOLUME"
-    exit 1
-  fi
-  echo "==&gt; migrating script downloads onto $BASE_VOLUME (skipping data/)"
-  stop_web
-  stop_comfy
-  for name in ComfyUI kohya_ss generator lora_oc; do
-    migrate_one "$name"
-  done
-  if [[ -f "$HOME/.generator-ports" &amp;&amp; ! -L "$HOME/.generator-ports" ]]; then
-    cp -a "$HOME/.generator-ports" "$BASE_VOLUME/.generator-ports"
-    ln -sfn "$BASE_VOLUME/.generator-ports" "$HOME/.generator-ports"
-  elif [[ ! -f "$BASE_VOLUME/.generator-ports" ]]; then
-    : &gt;"$BASE_VOLUME/.generator-ports" || true
-  fi
-  if [[ -f "$HOME/script.sh" &amp;&amp; ! -e "$BASE_VOLUME/script.sh" ]]; then
-    cp -a "$HOME/script.sh" "$BASE_VOLUME/script.sh"
-  fi
-  echo "==&gt; migrate done"
-  du -sh "$BASE_VOLUME"/* 2&gt;/dev/null || true
-}
-
 cmd_start() {
   local web_port="$1"
   local comfy_port="$2"
   require_port "$web_port" 'web_port'
   require_port "$comfy_port" 'comfy_port'
-  init_paths
   save_ports "$web_port" "$comfy_port"
 
   echo "==&gt; GPU check"
@@ -667,7 +535,7 @@ cmd_start() {
 
   echo "==&gt; apt packages"
   MISSING=()
-  for p in sudo vim git python3 python3-venv python3-pip wget ca-certificates python3-tk libgl1 libglib2.0-0 curl rsync; do
+  for p in sudo vim git python3 python3-venv python3-pip wget ca-certificates python3-tk libgl1 libglib2.0-0 curl; do
     if ! dpkg -s "$p" &gt;/dev/null 2&gt;&amp;1; then MISSING+=("$p"); fi
   done
   if ((${#MISSING[@]})); then
@@ -744,7 +612,6 @@ cmd_start() {
   start_web "$web_port"
 
   echo "==&gt; done"
-  echo "    volume: $ROOT"
   echo "    kohya:  source $KOHYA_DIR/venv/bin/activate"
   echo "    data:   $DATA_DIR"
   echo "    lora:   $LORA_DIR"
@@ -754,7 +621,6 @@ cmd_start() {
 }
 
 cmd_refresh_web() {
-  init_paths
   load_ports
   local web_port="${1:-${WEB_PORT:-}}"
   require_port "$web_port" 'web_port'
@@ -776,7 +642,6 @@ cmd_refresh_web() {
 }
 
 cmd_refresh_comfy() {
-  init_paths
   load_ports
   local comfy_port="${1:-${COMFY_PORT:-}}"
   require_port "$comfy_port" 'comfy_port'
@@ -801,9 +666,6 @@ main() {
   fi
 
   case "$1" in
-    migrate)
-      cmd_migrate
-      ;;
     refresh)
       if [[ $# -lt 2 ]]; then
         usage
@@ -844,8 +706,7 @@ main "$@"
         </div>
         <p class="note">
           Start: <code>&lt;web_port&gt; &lt;comfy_port&gt;</code>. Ports are saved for later
-          <code>refresh</code>. Skips clone/pip when those installs already exist
-          (including on the Base volume).
+          <code>refresh</code>. Skips clone/pip when those installs already exist.
         </p>
       </li>
 
@@ -867,9 +728,7 @@ main "$@"
     <!-- ── Day-2 commands ───────────────────────────────── -->
     <h2>Day-2 commands</h2>
     <p class="muted">
-      After the first boot: update the web UI, bounce ComfyUI, or park installs on the
-      Lium <strong>Base</strong> volume (<code>/mnt/Base</code>) so a new pod can reuse them.
-      Models under <code>data/</code> stay on local disk (not migrated).
+      After the first boot: pull/rebuild the web UI or bounce ComfyUI without a full reinstall.
     </p>
 
     <h3>Refresh web</h3>
@@ -896,23 +755,6 @@ main "$@"
       <pre id="cmd-refresh-comfy-port">./script.sh refresh comfy 40001</pre>
       <button type="button" class="copy" data-copy="cmd-refresh-comfy-port">Copy</button>
     </div>
-
-    <h3>Migrate onto Base</h3>
-    <p class="muted">
-      One-time move of script installs onto the attached Base volume:
-      <code>ComfyUI</code>, <code>kohya_ss</code>, <code>generator</code>, <code>lora_oc</code>
-      (skips <code>data/</code>). Reattach Base on a new GPU, then
-      <code>./script.sh &lt;web_port&gt; &lt;comfy_port&gt;</code> — clone/pip are skipped when
-      those trees already exist. s3fs can be slow for large trees.
-    </p>
-    <div class="inline-cmd">
-      <pre id="cmd-migrate">./script.sh migrate</pre>
-      <button type="button" class="copy" data-copy="cmd-migrate">Copy</button>
-    </div>
-    <p class="note">
-      Watch progress: <code>tail -f /tmp/migrate-base.log</code> ·
-      sizes: <code>du -sh /mnt/Base/*</code>
-    </p>
 
     <footer>
       Single-file guide · no build step · copy buttons use the Clipboard API.
