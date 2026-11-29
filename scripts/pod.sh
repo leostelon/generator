@@ -6,7 +6,6 @@ export DEBIAN_FRONTEND=noninteractive
 KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
 LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
 FORCE_PIP="${FORCE_PIP:-0}"
-DOWNLOAD_SDXL="${DOWNLOAD_SDXL:-0}"
 WEB_DIR="${WEB_DIR:-$HOME/generator}"
 WEB_REPO="${WEB_REPO:-https://github.com/leostelon/generator.git}"
 DATA_DIR="${DATA_DIR:-$HOME/data}"
@@ -226,26 +225,6 @@ cmd_start() {
     "$LORA_DIR/models" \
     "$LORA_DIR/dataset/10_ocrena" \
     "$LORA_DIR/output"
-
-  local sdxl="$LORA_DIR/models/sd_xl_base_1.0.safetensors"
-  local sdxl_url="https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors"
-  if [[ "$DOWNLOAD_SDXL" == "1" ]]; then
-    if [[ -f "$sdxl" ]]; then
-      local size
-      size="$(stat -c%s "$sdxl" 2>/dev/null || stat -f%z "$sdxl")"
-      if [[ "$size" -gt 6000000000 ]]; then
-        echo "==> SDXL already present ($size bytes)"
-      else
-        echo "==> SDXL incomplete; re-downloading"
-        wget -O "$sdxl" "$sdxl_url"
-      fi
-    else
-      echo "==> downloading SDXL (~6.5GB)"
-      wget -O "$sdxl" "$sdxl_url"
-    fi
-  else
-    echo "==> skip SDXL (set DOWNLOAD_SDXL=1 to fetch into $sdxl)"
-  fi
 
   mkdir -p "$DATA_DIR"/{models/checkpoints,models/loras,datasets,output,cache,meta}
 

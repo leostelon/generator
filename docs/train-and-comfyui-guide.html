@@ -343,7 +343,7 @@ CMD ["sleep", "infinity"]</pre>
         <h2><span class="num">3</span> Full <code>script.sh</code> source</h2>
         <p>
           Idempotent bootstrap: apt (root-safe, no sudo when root), libgl/opencv libs,
-          Node 24 + npm, kohya_ss + venv, optional SDXL, ComfyUI + web.
+          Node 24 + npm, kohya_ss + venv, ComfyUI + web.
           Commands: <code>./script.sh &lt;web_port&gt; &lt;comfy_port&gt;</code> or
           <code>./script.sh refresh web</code>.
         </p>
@@ -366,7 +366,6 @@ export DEBIAN_FRONTEND=noninteractive
 KOHYA_DIR="${KOHYA_DIR:-$HOME/kohya_ss}"
 LORA_DIR="${LORA_DIR:-$HOME/lora_oc}"
 FORCE_PIP="${FORCE_PIP:-0}"
-DOWNLOAD_SDXL="${DOWNLOAD_SDXL:-0}"
 WEB_DIR="${WEB_DIR:-$HOME/generator}"
 WEB_REPO="${WEB_REPO:-https://github.com/leostelon/generator.git}"
 DATA_DIR="${DATA_DIR:-$HOME/data}"
@@ -586,26 +585,6 @@ cmd_start() {
     "$LORA_DIR/models" \
     "$LORA_DIR/dataset/10_ocrena" \
     "$LORA_DIR/output"
-
-  local sdxl="$LORA_DIR/models/sd_xl_base_1.0.safetensors"
-  local sdxl_url="https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors"
-  if [[ "$DOWNLOAD_SDXL" == "1" ]]; then
-    if [[ -f "$sdxl" ]]; then
-      local size
-      size="$(stat -c%s "$sdxl" 2&gt;/dev/null || stat -f%z "$sdxl")"
-      if [[ "$size" -gt 6000000000 ]]; then
-        echo "==&gt; SDXL already present ($size bytes)"
-      else
-        echo "==&gt; SDXL incomplete; re-downloading"
-        wget -O "$sdxl" "$sdxl_url"
-      fi
-    else
-      echo "==&gt; downloading SDXL (~6.5GB)"
-      wget -O "$sdxl" "$sdxl_url"
-    fi
-  else
-    echo "==&gt; skip SDXL (set DOWNLOAD_SDXL=1 to fetch into $sdxl)"
-  fi
 
   mkdir -p "$DATA_DIR"/{models/checkpoints,models/loras,datasets,output,cache,meta}
 
