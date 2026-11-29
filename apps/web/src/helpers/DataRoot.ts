@@ -56,7 +56,11 @@ export async function ensureDataLayout(): Promise<DataPaths> {
     mkdir(paths.datasets, { recursive: true }),
     mkdir(paths.output, { recursive: true }),
   ])
-  await syncComfyModelPaths()
+  try {
+    await syncComfyModelPaths()
+  } catch (error) {
+    console.error('Comfy model path sync failed', error)
+  }
   return paths
 }
 

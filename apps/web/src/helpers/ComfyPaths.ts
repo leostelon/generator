@@ -5,6 +5,7 @@ import {
   lstat,
   mkdir,
   readFile,
+  readlink,
   readdir,
   rename,
   rm,
@@ -103,22 +104,66 @@ async function replaceDirWithSymlink(
   link: string,
 ): Promise<void> {
   await mkdir(dirname(link), { recursive: true })
+  const resolvedTarget = resolve(target)
 
+  if (await isSymlinkTo(link, resolvedTarget)) {
+    return
+  }
+
+  await removeLinkPath(link, resolvedTarget)
+  try {
+    await symlink(resolvedTarget, link)
+  } catch (error) {
+    if (!isAlreadyExistsError(error)) {
+      throw error
+    }
+    // Concurrent sync or leftover path — accept if it already points right.
+    if (await isSymlinkTo(link, resolvedTarget)) {
+      return
+    }
+    await removeLinkPath(link, resolvedTarget)
+    await symlink(resolvedTarget, link)
+  }
+}
+
+async function isSymlinkTo(link: string, resolvedTarget: string): Promise<boolean> {
+  try {
+    const current = await readlink(link)
+    const resolvedLink = resolve(dirname(link), current)
+    return resolvedLink === resolvedTarget
+  } catch {
+    return false
+  }
+}
+
+async function removeLinkPath(
+  link: string,
+  resolvedTarget: string,
+): Promise<void> {
   try {
     const stats = await lstat(link)
     if (stats.isSymbolicLink()) {
       await rm(link, { force: true })
-    } else if (stats.isDirectory()) {
-      await mergeDirectoryIntoTarget(link, target)
-      await rm(link, { recursive: true, force: true })
-    } else {
-      await rm(link, { force: true })
+      return
     }
+    if (stats.isDirectory()) {
+      await mergeDirectoryIntoTarget(link, resolvedTarget)
+      await rm(link, { recursive: true, force: true })
+      return
+    }
+    await rm(link, { force: true })
   } catch {
     // link does not exist yet
   }
+}
 
-  await symlink(target, link)
+function isAlreadyExistsError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'EEXIST'
+  )
 }
 
 async function mergeDirectoryIntoTarget(
