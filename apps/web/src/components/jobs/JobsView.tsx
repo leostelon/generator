@@ -1,8 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactElement } from 'react'
+import Link from 'next/link'
 import type { DownloadJob, DownloadJobStatus } from '@generator/shared/schema'
-import { Button } from '@/components/ui/Button'
+import { Button, ButtonLink } from '@/components/ui/Button'
 import { formatBytes, formatSpeed } from '@/utils/FormatBytes'
 import styles from './JobsView.module.css'
 
@@ -135,12 +136,17 @@ export function JobsView(): ReactElement {
         <p className={styles.lede}>
           One download at a time. Cancel removes the partial cache file.
         </p>
+        <div className={styles.headerActions}>
+          <ButtonLink href='/get'>Get models</ButtonLink>
+        </div>
       </header>
 
       {error && <p className={styles.error}>{error}</p>}
 
       {jobs.length === 0 ? (
-        <p className={styles.empty}>No jobs yet.</p>
+        <p className={styles.empty}>
+          No jobs yet. <Link href='/get'>Get a model</Link> to start one.
+        </p>
       ) : (
         <ul className={styles.list}>
           {jobs.map(

@@ -22,6 +22,10 @@
   color: var(--color-text-secondary);
 }
 
+.headerActions {
+  margin-top: var(--space-4);
+}
+
 .list {
   list-style: none;
   margin: 0;
