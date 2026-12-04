@@ -18,10 +18,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONUNBUFFERED=1 \
     GIT_TERMINAL_PROMPT=0 \
     NEXT_TELEMETRY_DISABLED=1 \
-    KOHYA_DIR=/opt/kohya_ss \
     COMFYUI_DIR=/opt/ComfyUI \
     WEB_DIR=/opt/generator \
-    LORA_DIR=/root/lora_oc \
     DATA_DIR=/data \
     DATA_ROOT=/data \
     COMFY_PORT=40000 \
@@ -51,21 +49,6 @@ RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
   && apt-get install -y --no-install-recommends nodejs \
   && rm -rf /var/lib/apt/lists/*
 
-# kohya_ss + venv. Build-time clone only; do not run this on the host.
-RUN git clone --recursive https://github.com/bmaltais/kohya_ss.git "${KOHYA_DIR}" \
-  && python3 -m venv "${KOHYA_DIR}/venv" \
-  && . "${KOHYA_DIR}/venv/bin/activate" \
-  && pip install -U pip \
-  && if [ -f "${KOHYA_DIR}/requirements_linux.txt" ]; then \
-       sed -i \
-         -e 's/^tensorboard==.*/tensorboard>=2.16,<2.17/' \
-         -e 's/^tensorflow==.*/tensorflow==2.16.2/' \
-         "${KOHYA_DIR}/requirements_linux.txt" \
-       && pip install -r "${KOHYA_DIR}/requirements_linux.txt"; \
-     else \
-       pip install -r "${KOHYA_DIR}/requirements.txt"; \
-     fi
-
 # ComfyUI + venv. Build-time clone only. Weights are not downloaded.
 RUN git clone https://github.com/comfyanonymous/ComfyUI.git "${COMFYUI_DIR}" \
   && python3 -m venv "${COMFYUI_DIR}/venv" \
@@ -75,9 +58,6 @@ RUN git clone https://github.com/comfyanonymous/ComfyUI.git "${COMFYUI_DIR}" \
 
 # Empty dirs only. Checkpoints and LoRAs belong on the /data volume.
 RUN mkdir -p \
-    "${LORA_DIR}/models" \
-    "${LORA_DIR}/dataset/10_ocrena" \
-    "${LORA_DIR}/output" \
     /data/models \
     /data/datasets \
     /data/output \

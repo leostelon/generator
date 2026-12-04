@@ -3,10 +3,8 @@
 # DATA_ROOT is the volume at /data. This script does not download weights.
 set -euo pipefail
 
-KOHYA_DIR="${KOHYA_DIR:-/opt/kohya_ss}"
 COMFYUI_DIR="${COMFYUI_DIR:-/opt/ComfyUI}"
 WEB_DIR="${WEB_DIR:-/opt/generator}"
-LORA_DIR="${LORA_DIR:-/root/lora_oc}"
 DATA_DIR="${DATA_DIR:-/data}"
 DATA_ROOT="${DATA_ROOT:-$DATA_DIR}"
 COMFY_PORT="${COMFY_PORT:-40000}"
@@ -40,14 +38,11 @@ COMFY_FOLDERS=(
   optical_flow
 )
 
-export DATA_DIR DATA_ROOT COMFYUI_DIR KOHYA_DIR
+export DATA_DIR DATA_ROOT COMFYUI_DIR
 export PORT="${WEB_PORT}"
 export HOSTNAME=0.0.0.0
 
 mkdir -p \
-  "${LORA_DIR}/models" \
-  "${LORA_DIR}/dataset/10_ocrena" \
-  "${LORA_DIR}/output" \
   "${DATA_ROOT}/datasets" \
   "${DATA_ROOT}/output" \
   "${DATA_ROOT}/cache" \
@@ -122,7 +117,6 @@ if [[ -f "${standalone}/apps/web/server.js" ]]; then
     DATA_DIR="${DATA_DIR}" \
     DATA_ROOT="${DATA_ROOT}" \
     COMFYUI_DIR="${COMFYUI_DIR}" \
-    KOHYA_DIR="${KOHYA_DIR}" \
     node apps/web/server.js >/tmp/generator-web.log 2>&1 &
 else
   echo "WARN: web standalone missing at ${standalone}/apps/web/server.js"
@@ -140,6 +134,5 @@ else
   echo "WARN: web not responding on :${WEB_PORT} — see /tmp/generator-web.log"
 fi
 echo "    data: ${DATA_ROOT}"
-echo "    kohya: source ${KOHYA_DIR}/venv/bin/activate"
 
 exec sleep infinity

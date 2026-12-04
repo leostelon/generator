@@ -1,6 +1,6 @@
 # Lium private template
 
-Use a prebuilt Hub image. Do not paste this Dockerfile into Lium: paste builds have no network, so they cannot clone kohya, install ComfyUI, or `npm ci`.
+Use a prebuilt Hub image. Do not paste this Dockerfile into Lium: paste builds have no network, so they cannot clone ComfyUI or `npm ci`.
 
 Build and push later, from a machine with Docker and network. Do not bake model weights. Checkpoints and LoRAs stay on the volume.
 
@@ -9,7 +9,7 @@ docker build --platform linux/amd64 -t docker.io/leostelon/generator:lium .
 docker push docker.io/leostelon/generator:lium
 ```
 
-The repo-root `Dockerfile` is this image. `images/Dockerfile` is the older kohya-only image (`leostelon/lora-train-ui:sdxl`) and is not the template.
+The repo-root `Dockerfile` is this image (ComfyUI + generator web).
 
 ## Template fields
 
